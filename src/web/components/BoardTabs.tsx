@@ -55,8 +55,8 @@ const Tab = styled.a<{ $selected: boolean }>`
   min-width: 72px;
   padding: 8px 16px;
   border-radius: 8px;
-  background: ${({ $selected }) => ($selected ? colors.button : "transparent")};
-  color: ${({ $selected }) => ($selected ? colors.textStrong : colors.textMuted)};
+  background: ${({ $selected }) => ($selected ? colors.accentSurface : "transparent")};
+  color: ${({ $selected }) => ($selected ? colors.accentSurfaceText : colors.textMuted)};
   font-size: 15px;
   font-weight: ${({ $selected }) => ($selected ? 700 : 500)};
   text-align: center;

@@ -10,6 +10,9 @@ export const colors = {
   textMuted: "#9b9da1",
   textVisited: "#777a7f",
   accent: "#80a995",
+  // 선택된 탭처럼 강조색으로 채운 면이다. 아카라이브 뱃지 색과 비슷하지만 뜻이 달라 따로 둔다.
+  accentSurface: "#30423a",
+  accentSurfaceText: "#cfe5d9",
   button: "#343639",
   buttonHover: "#414449",
   disabled: "#666a70",
