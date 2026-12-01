@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { TitleBadges } from "../src/characters/matchBadges.ts";
 import type { Post } from "../src/shared/post.ts";
 import { createBadgeCatalog } from "../src/web/badges.ts";
-import { badgeFromSearch, searchForBadge } from "../src/web/hooks/useBadgeFilter.ts";
+import { badgeFromSearch, searchForBadge, searchForBoard } from "../src/web/boardAddress.ts";
 
 const results: Record<string, TitleBadges> = {
   "히나와 미카": { characterIds: ["hina", "mika"], clubIds: [] },
@@ -63,6 +63,14 @@ test("the badge in the address survives a round trip", () => {
   assert.equal(search, "?board=translation&badge=character%3Amika");
   assert.deepEqual(badgeFromSearch(search, catalog), mika);
   assert.equal(searchForBadge(search, null), "?board=translation");
+});
+
+test("switching tabs keeps the badge but clears the artist", () => {
+  const { catalog } = catalogWithCalls();
+  const mika = catalog.lookup("character", "mika")!;
+  const search = searchForBoard(searchForBadge("?artist=followed", mika), "creative");
+  assert.equal(search, "?badge=character%3Amika&tab=creative");
+  assert.deepEqual(badgeFromSearch(search, catalog), mika);
 });
 
 test("links shared before clubs were renamed still open", () => {

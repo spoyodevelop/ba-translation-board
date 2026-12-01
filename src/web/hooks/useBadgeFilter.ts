@@ -1,43 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
-import type { Badge, BadgeCatalog, BadgeKind } from "../badges.ts";
-
-// 공유한 링크와 뒤로 가기가 같은 목록을 열도록 주소에 남긴다.
-const badgeParam = "badge";
-// 이름을 바꾸기 전에 공유된 group: 링크.
-const legacyKinds: Record<string, BadgeKind> = { group: "club" };
-
-export function badgeFromSearch(search: string, catalog: BadgeCatalog): Badge | null {
-  const value = new URLSearchParams(search).get(badgeParam);
-  if (!value) return null;
-  const [rawKind, id] = value.split(":");
-  let kind: BadgeKind | null = null;
-  if (rawKind === "character" || rawKind === "club") kind = rawKind;
-  else if (Object.hasOwn(legacyKinds, rawKind)) kind = legacyKinds[rawKind];
-  if (kind === null || !id) return null;
-  return catalog.lookup(kind, id);
-}
-
-export function searchForBadge(search: string, badge: Badge | null): string {
-  const params = new URLSearchParams(search);
-  if (badge === null) params.delete(badgeParam);
-  else params.set(badgeParam, `${badge.kind}:${badge.id}`);
-  const query = params.toString();
-  if (!query) return "";
-  return `?${query}`;
-}
+import { useMemo } from "react";
+import { badgeFromSearch, searchForBadge } from "../boardAddress.ts";
+import type { Badge, BadgeCatalog } from "../badges.ts";
+import { navigateSearch, useAddressSearch } from "./useAddressSearch.ts";
 
 export function useBadgeFilter(catalog: BadgeCatalog) {
-  const [badge, setBadge] = useState(() => badgeFromSearch(window.location.search, catalog));
-  useEffect(() => {
-    const onPopState = () => setBadge(badgeFromSearch(window.location.search, catalog));
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [catalog]);
-  const selectBadge = useCallback((next: Badge | null) => {
-    const search = searchForBadge(window.location.search, next);
-    if (search !== window.location.search)
-      window.history.pushState(null, "", `${window.location.pathname}${search}`);
-    setBadge(next);
-  }, []);
+  const search = useAddressSearch();
+  // catalog.lookup은 부를 때마다 새 객체를 만든다. 목록 필터링의 useMemo가 매 렌더 다시 돌지 않게 한다.
+  const badge = useMemo(() => badgeFromSearch(search, catalog), [search, catalog]);
+  function selectBadge(next: Badge | null) {
+    navigateSearch((current) => searchForBadge(current, next));
+  }
   return { badge, selectBadge };
 }

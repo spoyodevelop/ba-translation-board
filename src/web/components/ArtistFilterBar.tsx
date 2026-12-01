@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { useEffect, useRef, useState } from "react";
 import type { FollowedArtist } from "../personalState.ts";
-import type { ArtistFilter } from "../hooks/useArtistFilter.ts";
+import type { ArtistFilter } from "../boardAddress.ts";
 import { colors } from "../theme";
 
 type Props = {
