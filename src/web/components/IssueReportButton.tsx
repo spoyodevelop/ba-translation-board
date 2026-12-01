@@ -8,7 +8,7 @@ import { createReportButtonVisibility } from "../reportButtonVisibility.ts";
 
 const reasonLabels: Record<IssueReason, string> = {
   wrong_group: "글이 잘못 묶였어요",
-  wrong_badge: "캐릭터 뱃지가 틀려요",
+  wrong_badge: "학생 뱃지가 틀려요",
   missing_post: "있어야 할 글이 없거나 늦게 떠요",
   other: "그 외 불편한 사항이 있어요",
 };
