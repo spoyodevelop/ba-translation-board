@@ -13,7 +13,7 @@ import { useBadgeFilter } from "../hooks/useBadgeFilter.ts";
 import { isSameBadge } from "../badges.ts";
 import type { Badge, BadgeCatalog } from "../badges.ts";
 import { BadgeFilterBar } from "./BadgeFilterBar";
-import type { ArtistFilter } from "../hooks/useArtistFilter.ts";
+import type { ArtistFilter } from "../boardAddress.ts";
 import type { FollowedArtist } from "../personalState.ts";
 import { ArtistFilterBar } from "./ArtistFilterBar";
 import { pageSize } from "../config";

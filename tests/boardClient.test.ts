@@ -17,8 +17,12 @@ import {
   personalKeys,
 } from "../src/web/personalState.ts";
 import type { Post } from "../src/shared/post";
-import { boardFromSearch, searchForBoard } from "../src/web/hooks/useBoardTab.ts";
-import { artistFilterFromSearch, searchForArtistFilter } from "../src/web/hooks/useArtistFilter.ts";
+import {
+  artistFilterFromSearch,
+  boardFromSearch,
+  searchForArtistFilter,
+  searchForBoard,
+} from "../src/web/boardAddress.ts";
 import {
   artistFilterParams,
   badgeFilterParams,
