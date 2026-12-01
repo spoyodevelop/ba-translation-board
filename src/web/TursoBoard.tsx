@@ -4,7 +4,9 @@ import { AppHeader } from "./components/AppHeader";
 import { SourceLinks } from "./components/SourceLinks";
 import { BoardTabs } from "./components/BoardTabs";
 import { useBoardTab } from "./hooks/useBoardTab";
-import { searchForBoard } from "./boardAddress.ts";
+import { artistFilterFromSearch, badgeFromSearch, searchForBoard } from "./boardAddress.ts";
+import { useAddressSearch } from "./hooks/useAddressSearch.ts";
+import { IssueReportButton } from "./components/IssueReportButton";
 import { PostBoard } from "./components/PostBoard";
 import { createBadgeCatalog } from "./badges.ts";
 import { characterAliases, characters } from "../characters/characterList.ts";
@@ -19,9 +21,10 @@ import {
   trackBadgeFilter,
   trackFollowArtist,
   trackOpenPost,
+  trackReportIssue,
   trackSearch,
 } from "./analytics.ts";
-import type { OpenedPost } from "./analytics.ts";
+import type { IssueReason, ListState, OpenedPost } from "./analytics.ts";
 import { colors } from "./theme";
 import { boardConfigs } from "../shared/boards.ts";
 import { postRetentionMonths } from "../shared/post.ts";
@@ -41,6 +44,7 @@ const badgeCatalog = createBadgeCatalog({
 
 export function TursoBoard() {
   const tab = useBoardTab();
+  const search = useAddressSearch();
   const boardConfig = boardConfigs[tab.board];
   const board = useTursoBoard(boardConfig.board);
   useEffect(() => {
@@ -60,6 +64,19 @@ export function TursoBoard() {
   function openPost(opened: OpenedPost) {
     trackOpenPost({ ...opened, board: tab.board });
     personal.markVisited(opened.post.id);
+  }
+  let listState: ListState = "ready";
+  if (board.snapshot.posts.length === 0) listState = "empty";
+  if (board.loading) listState = "loading";
+  if (board.error) listState = "error";
+  function reportIssue(reason: IssueReason) {
+    trackReportIssue({
+      board: tab.board,
+      reason,
+      artistFilter: artistFilterFromSearch(search)?.kind ?? "none",
+      hasBadge: badgeFromSearch(search, badgeCatalog) !== null,
+      listState,
+    });
   }
   const oldestPost = board.snapshot.posts.at(-1);
   let status = "목록을 불러오는 중…";
@@ -114,6 +131,7 @@ export function TursoBoard() {
         사이트 개선을 위해 Google Analytics를 사용하며, 데이터는 익명으로
         보관해요.
       </AnalyticsNotice>
+      <IssueReportButton onReport={reportIssue} />
     </Shell>
   );
 }
@@ -122,7 +140,8 @@ const Shell = styled.main`
   margin: 0 auto;
   padding: 72px 24px;
   @media (max-width: 560px) {
-    padding: 42px 14px;
+    /* 아래쪽은 화면 구석에 떠 있는 '불편한 점이 있나요?' 버튼이 마지막 줄을 가리지 않을 만큼 둔다. */
+    padding: 42px 14px 88px;
   }
 `;
 const BoardInfo = styled.div`

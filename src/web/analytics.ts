@@ -90,6 +90,32 @@ export function badgeFilterParams(event: BadgeFilterEvent) {
   };
 }
 
+// '불편한 점이 있나요?' 버튼으로 받은 신고다. 무엇이 불편했는지는 고른 이유로만 받고 직접 쓴 글은 받지 않는다.
+// 어떤 작가·뱃지였는지는 빼고, 필터를 켠 상태였는지와 목록 상태만 붙여 재현할 단서로 쓴다.
+// 화면·속도 문제는 따로 받지 않는다. 자세한 상황은 어차피 구글 폼으로 받으므로 "other"로 모은다.
+export const issueReasons = ["wrong_group", "wrong_badge", "missing_post", "other"] as const;
+export type IssueReason = (typeof issueReasons)[number];
+
+export type ListState = "loading" | "error" | "empty" | "ready";
+
+export type ReportIssueEvent = {
+  board: Board;
+  reason: IssueReason;
+  artistFilter: "none" | "artist" | "followed";
+  hasBadge: boolean;
+  listState: ListState;
+};
+
+export function reportIssueParams(event: ReportIssueEvent) {
+  return {
+    board: event.board,
+    report_reason: event.reason,
+    filter_mode: event.artistFilter,
+    has_badge: event.hasBadge,
+    list_state: event.listState,
+  };
+}
+
 // 태그가 없으면(로컬·Preview·광고 차단) 보내지 않는다. 링크 이동이나 화면 동작은 막지 않는다.
 function send(name: string, params: Record<string, string | number | boolean>) {
   window.gtag?.("event", name, params);
@@ -113,4 +139,8 @@ export function trackBadgeFilter(event: BadgeFilterEvent) {
 
 export function trackFollowArtist(event: FollowArtistEvent) {
   send("follow_artist", followArtistParams(event));
+}
+
+export function trackReportIssue(event: ReportIssueEvent) {
+  send("report_issue", reportIssueParams(event));
 }

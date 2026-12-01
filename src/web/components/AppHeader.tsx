@@ -1,5 +1,6 @@
 import styled from "@emotion/styled";
 import { colors } from "../theme";
+import { feedbackFormUrl } from "../config.ts";
 import type { BoardConfig } from "../../shared/boards.ts";
 
 export function AppHeader({ board }: { board: BoardConfig }) {
@@ -8,7 +9,7 @@ export function AppHeader({ board }: { board: BoardConfig }) {
       <Eyebrow>{board.eyebrow}</Eyebrow>
       <Title>블루아카이브 {board.label} 탭 모아보기</Title>
       <FeedbackLink
-        href="https://docs.google.com/forms/d/e/1FAIpQLSftlkmTksHwXPbK2RoSLwCRtPJXwMLnxS_fE62yh7EByvEH5Q/viewform"
+        href={feedbackFormUrl}
         target="_blank"
         rel="noopener noreferrer"
       >

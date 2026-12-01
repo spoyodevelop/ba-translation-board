@@ -28,8 +28,10 @@ import {
   badgeFilterParams,
   followArtistParams,
   openPostParams,
+  reportIssueParams,
   searchParams,
 } from "../src/web/analytics.ts";
+import { createReportButtonVisibility } from "../src/web/reportButtonVisibility.ts";
 import type { GroupEdge } from "../src/grouping/postGroups";
 import { mergePostGroups } from "../src/grouping/postGroups.ts";
 import type { CollectionState } from "../src/database/types";
@@ -373,6 +375,43 @@ test("analytics events carry usage only, never what a person read or searched fo
     searchParams({ board: "translation", hasQuery: false, minRecommend: "custom" }),
     { board: "translation", has_query: false, min_recommend: "custom" },
   );
+});
+
+test("issue reports send the chosen reason and filter state, never which artist or badge", () => {
+  assert.deepEqual(
+    reportIssueParams({
+      board: "creative",
+      reason: "wrong_group",
+      artistFilter: "followed",
+      hasBadge: true,
+      listState: "ready",
+    }),
+    {
+      board: "creative",
+      report_reason: "wrong_group",
+      filter_mode: "followed",
+      has_badge: true,
+      list_state: "ready",
+    },
+  );
+});
+
+test("report button stays hidden for seven days after hiding, then comes back", () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  };
+  let now = Date.UTC(2026, 11, 1);
+  const visibility = createReportButtonVisibility(storage, () => now);
+  assert.equal(visibility.isHidden(), false);
+  visibility.hideForSevenDays();
+  now += 6 * 24 * 60 * 60 * 1000;
+  assert.equal(visibility.isHidden(), true);
+  now += 24 * 60 * 60 * 1000;
+  assert.equal(visibility.isHidden(), false);
+  for (const [key] of values) values.set(key, "not-a-time");
+  assert.equal(visibility.isHidden(), false);
 });
 
 test("snapshot lists each post's original artists once, joining pixiv artists to their linked X account", async () => {
