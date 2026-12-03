@@ -2,6 +2,8 @@
 
 **커뮤니티의 블루 아카이브 번역글을 한 목록에서 볼 수 있어요.**
 
+**서비스 바로가기: https://ba-translation-board.vercel.app**
+
 ![블아 번역 탭 모아보기](public/og-image.png)
 
 번역글을 보려면 아카라이브 블루아카이브 채널의 번역 탭과 디시 블루 아카이브 갤러리의 번역 말머리를 따로 돌아봐야 했어요. 같은 번역이 양쪽에 올라오면 두 번 보게 되고요. 이 사이트는 두 곳의 새 글을 시간순으로 한 목록에 모으고, 같은 번역은 하나로 묶어서 보여 줘요.
@@ -87,4 +89,24 @@ worker는 직접 운영하는 서버에서 돌아가요.
 | `src/worker/lease.ts` | 작업 소유권 확인 |
 | `src/worker/runtime.ts` | 작업 일정과 재시도 |
 
+## 실행 방법
 
+Node.js 22.12 이상이 필요해요.
+
+```bash
+npm ci
+npm test
+```
+
+테스트는 DB나 외부 서비스 없이 돌아가서 별도 설정이 필요 없어요.
+
+화면을 로컬에서 띄우려면 Turso DB 주소와 읽기 전용 토큰을 `.env.client.local`에 넣고 실행해요. 운영 DB 토큰은 공개하지 않으니, 화면은 [서비스](https://ba-translation-board.vercel.app)에서 확인해 주세요.
+
+```dotenv
+TURSO_DATABASE_URL=libsql://your-database.turso.io
+TURSO_READ_TOKEN=your-read-only-token
+```
+
+```bash
+npm run dev
+```
