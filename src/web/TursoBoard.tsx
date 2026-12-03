@@ -78,7 +78,8 @@ export function TursoBoard() {
       listState,
     });
   }
-  const oldestPost = board.snapshot.posts.at(-1);
+  // Array.prototype.at이 없는 구형 브라우저(Safari 15.4·Chrome 92 미만)에서도 화면이 깨지지 않게 인덱스로 읽는다.
+  const oldestPost = board.snapshot.posts[board.snapshot.posts.length - 1];
   let status = "목록을 불러오는 중…";
   // 새로 연 탭은 글이 있어도 아직 수집에 성공한 기록이 없을 수 있다.
   if (!board.loading) status = "아직 수집 기록이 없어요.";
