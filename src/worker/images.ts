@@ -20,6 +20,8 @@ export function createNodeImageCollector(deps: {
   repositories: WorkerRepositories;
   download: ImageDownloader;
   refreshSource?: (post: Post) => Promise<SourceLookupResult>;
+  // 이미지 호스트 장애를 감시한다. 실제로 보낸 다운로드의 결과만 알린다.
+  downloads?: { succeeded(): void; failed(error: unknown): void };
   now?: () => number;
 }) {
   const now = deps.now || Date.now;
@@ -56,6 +58,7 @@ export function createNodeImageCollector(deps: {
         };
       let url = source.imageUrl;
       let bytes: Uint8Array;
+      let requested = false;
       try {
         signal.throwIfAborted();
         if ((await state.nextRequestAt("images")) > now())
@@ -82,8 +85,10 @@ export function createNodeImageCollector(deps: {
           if (!refreshed.imageUrl) return { kind: "none" };
           url = refreshed.imageUrl;
         }
+        requested = true;
         bytes = (await deps.download(url, signal)).bytes;
         signal.throwIfAborted();
+        deps.downloads?.succeeded();
       } catch (error) {
         const detail =
           error instanceof SourceRequestError
@@ -94,6 +99,11 @@ export function createNodeImageCollector(deps: {
               );
         if (detail.status === 429)
           await state.deferRequests("images", now() + detail.retryAfterMs);
+        // 쿨다운·주소 갱신 실패는 요청을 보내지 않았고, 비교 시간 초과는 우리가 끊은 것이다.
+        // 404는 호스트가 응답한 것이라 장애가 아니다.
+        const hostFailed =
+          requested && !signal.aborted && detail.status !== 404;
+        if (hostFailed) deps.downloads?.failed(detail);
         return { kind: "failed", status: detail.status, error: detail.message };
       }
       let fingerprint: ImageFingerprint;

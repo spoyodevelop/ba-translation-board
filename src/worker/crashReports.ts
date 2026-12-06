@@ -12,6 +12,10 @@ const jobReportIntervalMs = 60 * 60_000;
 const loopReportIntervalMs = 60 * 60_000;
 // DB·네트워크 일시 장애는 5초 간격 재시도로 대부분 몇 분 안에 풀린다. 그보다 길게 이어질 때만 알린다.
 const loopEscalationMs = 5 * 60_000;
+// 이미지는 목록과 다른 호스트에서 받는다. 이미지만 막히면 쌍만 보류되고 작업은 성공하므로 jobFailed로 드러나지 않는다.
+// 수집은 10분 간격이라 한 시간이면 여섯 번 넘게 시도한 뒤다. 그동안 한 번도 받지 못했을 때만 알린다.
+const imageEscalationMs = 60 * 60_000;
+const imageReportIntervalMs = 60 * 60_000;
 const fatalReportIntervalMs = 60 * 60_000;
 const fatalFlushTimeoutMs = 2000;
 // 시작 실패는 PM2가 10초마다 재시작하며 반복되므로 간격을 프로세스 밖 파일에 남긴다.
@@ -29,6 +33,10 @@ export type CrashReporter = {
   loopFailed(error: unknown): void;
   // 루프가 한 바퀴를 실패 없이 돌았다. 연속 실패 시간을 다시 센다.
   loopRecovered(): void;
+  // 이미지를 실제로 요청했다가 실패했다. 글 하나의 문제는 다른 이미지 성공으로 곧 풀리므로 계속 실패할 때만 알린다.
+  imageDownloadFailed(error: unknown): void;
+  // 이미지를 하나라도 받았다. 이미지 호스트에 닿는다는 뜻이므로 연속 실패 시간을 다시 센다.
+  imageDownloadSucceeded(): void;
   // 프로세스를 끝내는 실패다. 종료 전에 전송을 기다린다.
   fatal(error: unknown): Promise<void>;
 };
@@ -38,6 +46,8 @@ export const noCrashReports: CrashReporter = {
   jobFailed() {},
   loopFailed() {},
   loopRecovered() {},
+  imageDownloadFailed() {},
+  imageDownloadSucceeded() {},
   async fatal() {},
 };
 
@@ -111,6 +121,7 @@ export function createCrashReporter(
 ): CrashReporter {
   const lastSentAt = new Map<string, number>();
   let loopFailingSince: number | null = null;
+  let imageFailingSince: number | null = null;
   function due(key: string, intervalMs: number): boolean {
     const last = lastSentAt.get(key);
     if (last !== undefined && now() - last < intervalMs) return false;
@@ -151,6 +162,20 @@ export function createCrashReporter(
     },
     loopRecovered() {
       loopFailingSince = null;
+    },
+    imageDownloadFailed(error) {
+      imageFailingSince ??= now();
+      const persistent = now() - imageFailingSince >= imageEscalationMs;
+      const level = persistent ? "error" : "warning";
+      if (!due(`image:${level}`, imageReportIntervalMs)) return;
+      sink.captureException(error, {
+        level,
+        fingerprint: ["image-download-failed"],
+        tags: { event: "image-download-failed" },
+      });
+    },
+    imageDownloadSucceeded() {
+      imageFailingSince = null;
     },
     async fatal(error) {
       const key = describeError(error);
