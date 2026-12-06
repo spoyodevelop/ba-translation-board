@@ -447,6 +447,62 @@ test("an image that downloads but cannot be read counts as no image instead of a
   });
 });
 
+test("the image collector reports only downloads it actually sent to the image host", async () => {
+  await database(async (_client, db) => {
+    const bytes = await image();
+    const reported: string[] = [];
+    let status = 200;
+    const controller = new AbortController();
+    const images = createNodeImageCollector({
+      repositories: db,
+      now: () => time,
+      download: async (url, signal) => {
+        if (url.endsWith("/aborted")) {
+          // 비교 시간 예산이 다운로드 도중 끝난 경우다.
+          controller.abort();
+          signal?.throwIfAborted();
+        }
+        return createImageDownloader(
+          createNodeRequest(async () =>
+            status === 200
+              ? new Response(bytes, {
+                  headers: { "Content-Type": "application/octet-stream" },
+                })
+              : new Response("", { status }),
+          ),
+        )(url, signal);
+      },
+      downloads: {
+        succeeded: () => reported.push("ok"),
+        failed: (error) => reported.push(`failed:${(error as Error).message}`),
+      },
+    });
+    const lookup = (id: number, path = "image", signal = AbortSignal.timeout(10_000)) =>
+      images.lookup(
+        post("dc", id),
+        { kind: "none", sources: [], imageUrl: `https://dcimg8.dcinside.co.kr/${path}` },
+        signal,
+      );
+    await lookup(1);
+    // 캐시에서 읽으면 호스트 상태를 알 수 없다.
+    await lookup(1);
+    status = 404;
+    await lookup(2);
+    status = 403;
+    await lookup(3);
+    await lookup(4, "aborted", controller.signal);
+    status = 429;
+    await lookup(5);
+    // 쿨다운 중에는 요청을 보내지 않는다.
+    await lookup(6);
+    assert.deepEqual(reported, [
+      "ok",
+      "failed:이미지 요청 실패: HTTP 403",
+      "failed:이미지 요청 실패: HTTP 429",
+    ]);
+  });
+});
+
 test("different original sources without body images finish grouping without external requests", async () => {
   await database(async (_client, db) => {
     const posts = [post("arca", 1), post("dc", 2)];

@@ -49,6 +49,7 @@ export function createBoardPipelines(deps: {
   evaluateTitles: TitleEvaluator;
   // 창작 작가 별칭이다. 사람이 운영 서버의 파일을 고치면 다음 작업부터 반영되도록 작업마다 읽는다.
   loadCreativeAliases: () => Promise<AliasStore>;
+  imageDownloads?: { succeeded(): void; failed(error: unknown): void };
 }): Record<Board, BoardPipeline> {
   return {
     translation: {
@@ -66,6 +67,7 @@ export function createBoardPipelines(deps: {
           download: createImageDownloader(context.request),
           refreshSource: async (post) =>
             (await sources.lookup([post], { refresh: true }))[post.id],
+          downloads: deps.imageDownloads,
           now: context.now,
         });
         const titles = createNodeTitleMatcher({

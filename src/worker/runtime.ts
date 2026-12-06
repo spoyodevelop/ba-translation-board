@@ -91,6 +91,10 @@ export function createWorkerRuntime(deps: {
   const pipelines = createBoardPipelines({
     evaluateTitles: deps.evaluateTitles,
     loadCreativeAliases: deps.loadCreativeAliases,
+    imageDownloads: {
+      succeeded: () => crashReports.imageDownloadSucceeded(),
+      failed: (error) => crashReports.imageDownloadFailed(error),
+    },
   });
   const workerId = `${hostname()}:${process.pid}:${randomUUID()}`;
   let arcaRequestedAt: number | null = null;

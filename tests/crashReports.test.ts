@@ -105,6 +105,26 @@ test("loop failures alert only after five minutes of continuous failure and spli
   assert.deepEqual(fingerprints.at(-1), ["worker-error", "TypeError:EAI_AGAIN"]);
 });
 
+test("image download failures alert only after an hour without any successful download", () => {
+  let clock = 0;
+  const { sent, sink } = recordingSink();
+  const reports = createCrashReporter(sink, () => clock);
+  const blocked = () => new Error("이미지 요청 실패: HTTP 403");
+  // 수집은 10분마다 돈다. 중간에 한 번이라도 받으면 다시 센다.
+  for (; clock < 50 * 60_000; clock += 10 * 60_000) reports.imageDownloadFailed(blocked());
+  reports.imageDownloadSucceeded();
+  for (let end = clock + 50 * 60_000; clock < end; clock += 10 * 60_000)
+    reports.imageDownloadFailed(blocked());
+  const errors = () => sent.filter((report) => report.startsWith("error:"));
+  assert.equal(sent[0], "warning:image-download-failed:이미지 요청 실패: HTTP 403");
+  assert.deepEqual(errors(), []);
+  for (let end = clock + 20 * 60_000; clock < end; clock += 10 * 60_000)
+    reports.imageDownloadFailed(blocked());
+  assert.deepEqual(errors(), [
+    "error:image-download-failed:이미지 요청 실패: HTTP 403",
+  ]);
+});
+
 test("fatal crash reports without a state file are not throttled and wait for delivery", async () => {
   const { sent, sink } = recordingSink();
   let flushed = 0;
