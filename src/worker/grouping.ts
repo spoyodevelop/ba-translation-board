@@ -50,7 +50,6 @@ export function createNodeGrouper(deps: {
         cachedSourceMatchCount = 0;
       let imageCandidateCount = 0,
         imageSkippedCandidateCount = 0;
-      // 이미지를 받지 못해 판단하지 못한 후보와 그 첫 사유다.
       const deferred: string[] = [];
       let deferredError: string | null = null;
       // 대상 글의 기존 연결만 쓰므로 그것만 읽는다. 연결 전체를 읽으면 글마다 연결 수만큼 읽기 비용이 든다.
@@ -265,18 +264,18 @@ export function createNodeGrouper(deps: {
       deps.signal.throwIfAborted();
       // 처리 완료는 글 단위로만 남길 수 있다. 보류한 쌍이 있으면 미처리로 두어 다음 수집에서 다시 고른다.
       // 그때 판단한 쌍의 출처·이미지는 캐시에서 읽으므로 사실상 실패한 이미지만 다시 받는다.
+      const decidedAll = deferred.length === 0;
       await deps.repositories.grouping.commit({
         comparisons: [...changes.values()],
-        processed:
-          deferred.length > 0
-            ? []
-            : [
-                {
-                  postId: target.id,
-                  algorithmVersion: NODE_GROUPING_VERSION,
-                  processedAt: now(),
-                },
-              ],
+        processed: decidedAll
+          ? [
+              {
+                postId: target.id,
+                algorithmVersion: NODE_GROUPING_VERSION,
+                processedAt: now(),
+              },
+            ]
+          : [],
       });
       const groupedCount = [...changes.values()].filter(
         (change) => change.match !== null,
@@ -291,7 +290,8 @@ export function createNodeGrouper(deps: {
         cachedSourceMatchCount,
         imageCandidateCount,
         imageSkippedCandidateCount,
-        deferredCount: deferred.length,
+        // 같은 후보가 계속 보류되는지 로그로 추적한다.
+        deferredIds: deferred,
         deferredError,
         matchedCount: groupedCount,
         elapsedMs: Math.round(performance.now() - started),

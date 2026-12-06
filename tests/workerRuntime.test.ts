@@ -1036,7 +1036,7 @@ test("a failed candidate image defers only that pair; the rest is saved and the 
     });
     assert.deepEqual(await matchedPairs(), both);
     assert.ok((await unprocessed()).includes(target.id));
-    assert.equal(events[1].deferredCount, 1);
+    assert.deepEqual(events[1].deferredIds, [flaky.id]);
     assert.match(String(events[1].deferredError), /arca-3.*timeout/);
 
     failing.clear();
@@ -1045,7 +1045,7 @@ test("a failed candidate image defers only that pair; the rest is saved and the 
       groupedCount: 2,
     });
     assert.ok(!(await unprocessed()).includes(target.id));
-    assert.equal(events[2].deferredCount, 0);
+    assert.deepEqual(events[2].deferredIds, []);
 
     await client.execute("DELETE FROM grouping_processed");
     failing.add(target.id);
