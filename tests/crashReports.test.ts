@@ -11,8 +11,11 @@ function recordingSink() {
     sent,
     sink: {
       captureException: (error: unknown, hint?: unknown) => {
-        const tags = (hint as { tags?: Record<string, string> })?.tags;
-        sent.push(`${tags?.event}:${(error as Error).message}`);
+        const { tags, level } = hint as {
+          tags?: Record<string, string>;
+          level?: string;
+        };
+        sent.push(`${level ?? "error"}:${tags?.event}:${(error as Error).message}`);
         return "";
       },
       captureMessage: (message: string) => {
@@ -31,7 +34,10 @@ test("crash reports send the same grouping failure at most once a day per post",
   for (let attempt = 0; attempt < 563; attempt++)
     reports.groupingFailed("dc-1", new Error("bad image"));
   reports.groupingFailed("dc-2", new Error("bad image"));
-  assert.deepEqual(sent, ["grouping-error:bad image", "grouping-error:bad image"]);
+  assert.deepEqual(sent, [
+    "warning:grouping-error:bad image",
+    "warning:grouping-error:bad image",
+  ]);
   clock += 24 * 60 * 60_000;
   reports.groupingFailed("dc-1", new Error("bad image"));
   assert.equal(sent.length, 3);

@@ -18,7 +18,8 @@ const fatalFlushTimeoutMs = 2000;
 const fatalStateFile = join(tmpdir(), "translation-board-crash-reports.json");
 
 export type CrashReporter = {
-  // 같은 글의 그룹핑이 계속 실패하는지 알기 위한 보고다. 일시적인 요청 실패도 함께 온다.
+  // 같은 글의 그룹핑이 계속 실패하는지 알기 위한 기록이다. 일시적인 요청 실패도 함께 와서 알람 대상이 아니다.
+  // 수집이 실제로 멈추면 재시도를 다 쓴 jobFailed로 알린다.
   groupingFailed(postId: string, error: unknown): void;
   // 재시도를 모두 쓴 작업만 보고한다. 중간 재시도는 로그로만 남긴다.
   jobFailed(request: JobRequest, message: string): void;
@@ -104,7 +105,9 @@ export function createCrashReporter(
   return {
     groupingFailed(postId, error) {
       if (!due(`grouping:${postId}`, groupingReportIntervalMs)) return;
+      // Sentry 알람 규칙은 error 이상만 알린다. warning은 이슈로 쌓이기만 한다.
       sink.captureException(error, {
+        level: "warning",
         fingerprint: ["grouping-error", postId],
         tags: { event: "grouping-error", postId },
       });
