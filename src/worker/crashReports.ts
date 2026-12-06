@@ -10,6 +10,8 @@ import { describeError } from "./describeError.ts";
 const groupingReportIntervalMs = 24 * 60 * 60_000;
 const jobReportIntervalMs = 60 * 60_000;
 const loopReportIntervalMs = 60 * 60_000;
+// DB·네트워크 일시 장애는 5초 간격 재시도로 대부분 몇 분 안에 풀린다. 그보다 길게 이어질 때만 알린다.
+const loopEscalationMs = 5 * 60_000;
 const fatalReportIntervalMs = 60 * 60_000;
 const fatalFlushTimeoutMs = 2000;
 // 시작 실패는 PM2가 10초마다 재시작하며 반복되므로 간격을 프로세스 밖 파일에 남긴다.
@@ -25,6 +27,8 @@ export type CrashReporter = {
   jobFailed(request: JobRequest, message: string): void;
   // 작업 바깥(일정 등록·작업 가져오기)의 실패다. DB 장애 동안 5초마다 반복된다.
   loopFailed(error: unknown): void;
+  // 루프가 한 바퀴를 실패 없이 돌았다. 연속 실패 시간을 다시 센다.
+  loopRecovered(): void;
   // 프로세스를 끝내는 실패다. 종료 전에 전송을 기다린다.
   fatal(error: unknown): Promise<void>;
 };
@@ -33,8 +37,19 @@ export const noCrashReports: CrashReporter = {
   groupingFailed() {},
   jobFailed() {},
   loopFailed() {},
+  loopRecovered() {},
   async fatal() {},
 };
+
+// 원인이 다른 실패가 한 이슈로 합쳐지지 않도록 오류 이름과 코드로 나눈다.
+// 메시지에는 주소·시각이 섞여 이슈가 잘게 쪼개지므로 쓰지 않는다.
+function errorKind(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown";
+  const code = (value: unknown) =>
+    value instanceof Error ? (value as { code?: unknown }).code : undefined;
+  const detail = code(error) ?? code(error.cause);
+  return typeof detail === "string" ? `${error.name}:${detail}` : error.name;
+}
 
 function jobKey(request: JobRequest): string {
   if (request.type === "collect")
@@ -95,6 +110,7 @@ export function createCrashReporter(
   fatalStatePath?: string,
 ): CrashReporter {
   const lastSentAt = new Map<string, number>();
+  let loopFailingSince: number | null = null;
   function due(key: string, intervalMs: number): boolean {
     const last = lastSentAt.get(key);
     if (last !== undefined && now() - last < intervalMs) return false;
@@ -122,11 +138,19 @@ export function createCrashReporter(
       });
     },
     loopFailed(error) {
-      if (!due("loop", loopReportIntervalMs)) return;
+      loopFailingSince ??= now();
+      const persistent = now() - loopFailingSince >= loopEscalationMs;
+      const level = persistent ? "error" : "warning";
+      // 간격을 level마다 따로 세야 앞선 warning 때문에 지속 장애 알림이 한 시간 밀리지 않는다.
+      if (!due(`loop:${level}`, loopReportIntervalMs)) return;
       sink.captureException(error, {
-        fingerprint: ["worker-error"],
+        level,
+        fingerprint: ["worker-error", errorKind(error)],
         tags: { event: "worker-error" },
       });
+    },
+    loopRecovered() {
+      loopFailingSince = null;
     },
     async fatal(error) {
       const key = describeError(error);

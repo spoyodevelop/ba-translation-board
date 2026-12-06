@@ -61,6 +61,50 @@ test("crash reports throttle job and loop failures hourly by job kind", () => {
   assert.equal(sent.length, 5);
 });
 
+test("loop failures alert only after five minutes of continuous failure and split issues by error kind", () => {
+  let clock = 0;
+  const fingerprints: string[][] = [];
+  const { sent, sink } = recordingSink();
+  const reports = createCrashReporter(
+    {
+      ...sink,
+      captureException: (error, hint) => {
+        fingerprints.push((hint as { fingerprint: string[] }).fingerprint);
+        return sink.captureException(error, hint);
+      },
+    },
+    () => clock,
+  );
+  const badGateway = () =>
+    Object.assign(new Error("SERVER_ERROR: Server returned HTTP status 502"), {
+      name: "LibsqlError",
+      code: "SERVER_ERROR",
+    });
+  // 실제 장애는 Turso 502가 5분쯤 이어지다 저절로 풀렸다.
+  for (; clock < 4 * 60_000; clock += 5000) reports.loopFailed(badGateway());
+  reports.loopRecovered();
+  clock += 60_000;
+  for (let end = clock + 4 * 60_000; clock < end; clock += 5000)
+    reports.loopFailed(badGateway());
+  assert.deepEqual(sent, [
+    "warning:worker-error:SERVER_ERROR: Server returned HTTP status 502",
+  ]);
+  for (let end = clock + 2 * 60_000; clock < end; clock += 5000)
+    reports.loopFailed(badGateway());
+  assert.deepEqual(sent.slice(1), [
+    "error:worker-error:SERVER_ERROR: Server returned HTTP status 502",
+  ]);
+  assert.deepEqual(fingerprints[0], ["worker-error", "LibsqlError:SERVER_ERROR"]);
+  const dns = new TypeError("fetch failed", {
+    cause: Object.assign(new Error("getaddrinfo EAI_AGAIN db"), {
+      code: "EAI_AGAIN",
+    }),
+  });
+  clock += 60 * 60_000;
+  reports.loopFailed(dns);
+  assert.deepEqual(fingerprints.at(-1), ["worker-error", "TypeError:EAI_AGAIN"]);
+});
+
 test("fatal crash reports without a state file are not throttled and wait for delivery", async () => {
   const { sent, sink } = recordingSink();
   let flushed = 0;
