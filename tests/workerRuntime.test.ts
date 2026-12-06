@@ -973,6 +973,91 @@ test("image matches persist; transient failures preserve evidence while deleted 
   });
 });
 
+test("a failed candidate image defers only that pair; the rest is saved and the target is retried later", async () => {
+  await database(async (client, db) => {
+    // 실제 장애는 후보 하나의 이미지 타임아웃이 글 판정 전체와 수집 작업을 실패시켰다.
+    const target = post("dc", 1);
+    const matched = post("arca", 2);
+    const flaky = post("arca", 3);
+    await db.posts.upsert([target, matched, flaky]);
+    const fingerprint = await fingerprintNodeImage(await image());
+    const failing = new Set<string>();
+    const events: Array<Record<string, unknown>> = [];
+    const grouper = createNodeGrouper({
+      titles: noTitleMatches,
+      repositories: db,
+      now: () => time,
+      signal: new AbortController().signal,
+      sources: {
+        lookup: async (posts) =>
+          Object.fromEntries(
+            posts.map((p) => [
+              p.id,
+              {
+                kind: "none" as const,
+                sources: [],
+                imageUrl: "https://example.com/image.png",
+              },
+            ]),
+          ),
+      },
+      images: {
+        lookup: async (p) =>
+          failing.has(p.id)
+            ? {
+                kind: "failed" as const,
+                status: null,
+                error: "The operation was aborted due to timeout",
+              }
+            : { kind: "found" as const, fingerprint },
+      },
+      log: (event) => {
+        events.push(event);
+      },
+    });
+    const unprocessed = async () =>
+      (await db.posts.findUnprocessed(0, NODE_GROUPING_VERSION, 10))
+        .map((p) => p.id)
+        .sort();
+    const matchedPairs = async () =>
+      (await db.grouping.listMatches())
+        .map((m) => `${m.firstPostId}|${m.secondPostId}`)
+        .sort();
+
+    assert.equal((await grouper.process(target)).groupedCount, 2);
+    const both = await matchedPairs();
+    assert.equal(both.length, 2);
+    await client.execute("DELETE FROM grouping_processed");
+
+    failing.add(flaky.id);
+    assert.deepEqual(await grouper.process(target), {
+      comparedCount: 1,
+      groupedCount: 1,
+    });
+    assert.deepEqual(await matchedPairs(), both);
+    assert.ok((await unprocessed()).includes(target.id));
+    assert.deepEqual(events[1].deferredIds, [flaky.id]);
+    assert.match(String(events[1].deferredError), /arca-3.*timeout/);
+
+    failing.clear();
+    assert.deepEqual(await grouper.process(target), {
+      comparedCount: 2,
+      groupedCount: 2,
+    });
+    assert.ok(!(await unprocessed()).includes(target.id));
+    assert.deepEqual(events[2].deferredIds, []);
+
+    await client.execute("DELETE FROM grouping_processed");
+    failing.add(target.id);
+    assert.deepEqual(await grouper.process(target), {
+      comparedCount: 0,
+      groupedCount: 0,
+    });
+    assert.deepEqual(await matchedPairs(), both);
+    assert.ok((await unprocessed()).includes(target.id));
+  });
+});
+
 test("expired job owners cannot write domain data; concurrent writes serialize under the active lease", async () => {
   await database(async (client, db) => {
     let clock = time;

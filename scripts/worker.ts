@@ -120,7 +120,9 @@ async function runWorkerLoop(
   while (!signal.aborted) {
     try {
       await runtime.schedule();
-      if (await runtime.runOne(signal)) continue;
+      const ran = await runtime.runOne(signal);
+      crashReports.loopRecovered();
+      if (ran) continue;
     } catch (error) {
       if (signal.aborted) break;
       crashReports.loopFailed(error);

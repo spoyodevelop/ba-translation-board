@@ -50,13 +50,15 @@ export function createNodeGrouper(deps: {
         cachedSourceMatchCount = 0;
       let imageCandidateCount = 0,
         imageSkippedCandidateCount = 0;
+      const deferred: string[] = [];
+      let deferredError: string | null = null;
       // 대상 글의 기존 연결만 쓰므로 그것만 읽는다. 연결 전체를 읽으면 글마다 연결 수만큼 읽기 비용이 든다.
       // 한 원문의 여러 번역은 연결 쌍들이 웹에서 합쳐져 한 묶음이 되므로 이 글의 연결만 알면 된다.
       const existing = await deps.repositories.grouping.listMatchesInvolving([
         target.id,
       ]);
       const changes = new Map<string, MatchChange>();
-      // 재판정에서 채택하지 않은 기존 근거는 판정 전체가 성공했을 때만 삭제한다.
+      // 재판정에서 채택하지 않은 기존 근거는 그 쌍을 판단했을 때만 삭제한다. 보류한 쌍은 changes에서 빠져 그대로 남는다.
       for (const match of existing) {
         const otherId =
           match.firstPostId === target.id
@@ -72,6 +74,15 @@ export function createNodeGrouper(deps: {
       const targetSource = (await deps.sources.lookup([target]))[target.id];
       let sourceMs = Math.round(performance.now() - sourceStarted);
       if (!targetSource) throw new Error(`본문 조회 실패: ${target.id}`);
+
+      // 일시적인 이미지 실패로 글 전체 판정을 버리지 않도록, 판단하지 못한 쌍만 저장에서 뺀다.
+      function defer(candidates: Post[], error: string) {
+        for (const candidate of candidates) {
+          changes.delete(candidate.id);
+          deferred.push(candidate.id);
+        }
+        deferredError ??= error;
+      }
 
       async function decide() {
         if (targetSource.kind === "failed") {
@@ -179,14 +190,26 @@ export function createNodeGrouper(deps: {
           AbortSignal.timeout(imageComparisonTimeoutMs),
         ]);
         const image = await deps.images.lookup(target, targetSource, signal);
+        deps.signal.throwIfAborted();
         if (image.kind === "failed" && image.status !== 404)
-          throw new Error(`이미지 조회 실패: ${target.id}: ${image.error}`);
+          defer(
+            imageCandidates,
+            `이미지 조회 실패: ${target.id}: ${image.error}`,
+          );
         if (image.kind === "found") {
           for (
             let offset = 0;
             offset < imageCandidates.length;
             offset += candidateImageBatchSize
           ) {
+            // 비교 시간을 다 쓰면 남은 후보는 본문도 읽지 않고 다음 수집으로 넘긴다.
+            if (signal.aborted) {
+              defer(
+                imageCandidates.slice(offset),
+                "이미지 비교 시간 초과",
+              );
+              break;
+            }
             const batch = imageCandidates.slice(
               offset,
               offset + candidateImageBatchSize,
@@ -194,25 +217,26 @@ export function createNodeGrouper(deps: {
             const lookupStarted = performance.now();
             const sources = await deps.sources.lookup(batch);
             sourceMs += Math.round(performance.now() - lookupStarted);
-            signal.throwIfAborted();
+            deps.signal.throwIfAborted();
+            // 본문 조회 실패도 images.lookup이 같은 실패 결과로 돌려준다.
             const results = await Promise.all(
               batch.map(async (candidate) => {
                 const source = sources[candidate.id];
-                if (
-                  !source ||
-                  (source.kind === "failed" && source.status !== 404)
-                )
-                  throw new Error(`본문 조회 실패: ${candidate.id}`);
+                if (!source) throw new Error(`본문 조회 실패: ${candidate.id}`);
                 return deps.images.lookup(candidate, source, signal);
               }),
             );
+            deps.signal.throwIfAborted();
             for (let index = 0; index < batch.length; index++) {
               const candidate = batch[index];
               const other = results[index];
-              if (other.kind === "failed" && other.status !== 404)
-                throw new Error(
+              if (other.kind === "failed" && other.status !== 404) {
+                defer(
+                  [candidate],
                   `이미지 조회 실패: ${candidate.id}: ${other.error}`,
                 );
+                continue;
+              }
               if (other.kind !== "found") continue;
               const evidence = compareFingerprints(
                 image.fingerprint,
@@ -238,15 +262,20 @@ export function createNodeGrouper(deps: {
       }
       await decide();
       deps.signal.throwIfAborted();
+      // 처리 완료는 글 단위로만 남길 수 있다. 보류한 쌍이 있으면 미처리로 두어 다음 수집에서 다시 고른다.
+      // 그때 판단한 쌍의 출처·이미지는 캐시에서 읽으므로 사실상 실패한 이미지만 다시 받는다.
+      const decidedAll = deferred.length === 0;
       await deps.repositories.grouping.commit({
         comparisons: [...changes.values()],
-        processed: [
-          {
-            postId: target.id,
-            algorithmVersion: NODE_GROUPING_VERSION,
-            processedAt: now(),
-          },
-        ],
+        processed: decidedAll
+          ? [
+              {
+                postId: target.id,
+                algorithmVersion: NODE_GROUPING_VERSION,
+                processedAt: now(),
+              },
+            ]
+          : [],
       });
       const groupedCount = [...changes.values()].filter(
         (change) => change.match !== null,
@@ -261,6 +290,9 @@ export function createNodeGrouper(deps: {
         cachedSourceMatchCount,
         imageCandidateCount,
         imageSkippedCandidateCount,
+        // 같은 후보가 계속 보류되는지 로그로 추적한다.
+        deferredIds: deferred,
+        deferredError,
         matchedCount: groupedCount,
         elapsedMs: Math.round(performance.now() - started),
         titleMs,
