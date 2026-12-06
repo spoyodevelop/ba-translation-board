@@ -84,15 +84,20 @@ export async function startArcaBrowser(deps: {
       waitUntil: "domcontentloaded",
       timeout: browserReadyTimeoutMs,
     });
-    await page.waitForFunction(
-      () =>
-        !!document.querySelector("a.vrow") &&
-        (globalThis as BrowserWindow).ArcaSocket?.readyState === 1,
-      { timeout: browserReadyTimeoutMs, polling: 200, signal: deps.signal },
-    );
+    // 웹소켓은 새 글 알림용이고 수집은 10분 주기로도 돈다. 사이트 웹소켓 서버가 503을 내는 동안
+    // 연결까지 기다리면 시작이 실패해 PM2 재시작이 반복되고 디시 수집까지 멈추므로 목록만 기다린다.
+    // 나중에 연결되면 사이트 코드가 재연결하고, 연결 이벤트가 빠진 글을 보충한다.
+    await page.waitForFunction(() => !!document.querySelector("a.vrow"), {
+      timeout: browserReadyTimeoutMs,
+      polling: 200,
+      signal: deps.signal,
+    });
     // 시작할 때 이미 읽은 목록을 첫 수집에 재사용한다.
     let initialListing: string | null = await page.content();
-    deps.log({ event: "arca-browser-ready" });
+    const socketOpen = await page.evaluate(
+      () => (globalThis as BrowserWindow).ArcaSocket?.readyState === 1,
+    );
+    deps.log({ event: "arca-browser-ready", socketOpen });
 
     const request: typeof fetch = async (input, init) => {
       const original = new Request(input, init);
