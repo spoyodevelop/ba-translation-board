@@ -279,7 +279,8 @@ export function createWorkerRuntime(deps: {
       if (arcaDue) {
         const cooldown = await collectionState.nextRequestAt("arca-list");
         if (cooldown <= now()) {
-          // 아카 새 글 알림은 채널 전체 단위라 어느 카테고리 글인지 모른다. 켜진 board를 모두 수집한다.
+          // 아카 새 글 알림은 브라우저가 연 목록의 카테고리(번역) 글에만 온다. 창작 글은 정기 수집으로 들어오고,
+          // 번역 알림 때 켜진 board를 모두 수집해 창작 반영도 앞당긴다. 창작은 글이 잦아 알림을 붙이면 요청이 얼마나 늘지 몰라 아직 붙이지 않았다.
           let allQueued = true;
           for (const board of deps.boards) {
             const job = await jobs.enqueue(
