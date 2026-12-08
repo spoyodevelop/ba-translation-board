@@ -98,7 +98,7 @@ export function PostBoard({
       return group.posts.some((post) => {
         const meetsMinimum = minRecommendations === null ||
           (post.recommendCount != null && post.recommendCount >= minRecommendations);
-        return meetsMinimum && post.title.toLowerCase().includes(needle);
+        return meetsMinimum && matchesQuery(post, needle);
       });
     });
   }, [groups, hasFilters, query, minRecommendations, artistFilter, followedKeys, selectedBadge]);
@@ -177,7 +177,12 @@ export function PostBoard({
           setPage(1);
         }}
       >
-        <input type="search" name="title" aria-label="제목 검색" placeholder="제목 검색" />
+        <input
+          type="search"
+          name="title"
+          aria-label="제목·작성자 검색"
+          placeholder="제목·작성자 검색"
+        />
         <select
           aria-label="최소 추천수"
           value={recommendationChoice}
@@ -340,6 +345,12 @@ function groupArtists(
     }
   }
   return [...artists].map(([key, name]) => ({ key, name }));
+}
+
+// 작성자 닉네임은 이미 받은 목록에만 있어 화면에서 거른다. DB를 따로 조회하지 않는다.
+function matchesQuery(post: Post, needle: string): boolean {
+  if (post.title.toLowerCase().includes(needle)) return true;
+  return post.author?.toLowerCase().includes(needle) ?? false;
 }
 
 function matchesArtistFilter(
