@@ -7,6 +7,8 @@ import type { Badge, BadgeCatalog, BadgeKind } from "./badges.ts";
 const tabParam = "tab";
 const artistParam = "artist";
 const badgeParam = "badge";
+const viewParam = "view";
+const recap2026Value = "recap-2026";
 // 기존 board 탭은 예전 주소(/) 그대로 둔다.
 const defaultBoard = legacyBoard;
 // 팔로우한 작가 전부를 보는 값이다. 작가 키에는 항상 `:`가 있어 겹치지 않는다.
@@ -75,4 +77,23 @@ export function searchForBadge(search: string, badge: Badge | null): string {
     if (badge === null) params.delete(badgeParam);
     else params.set(badgeParam, `${badge.kind}:${badge.id}`);
   });
+}
+
+export function isRecapFromSearch(search: string): boolean {
+  return new URLSearchParams(search).get(viewParam) === recap2026Value;
+}
+
+export function searchForRecap(): string {
+  return `?${viewParam}=${recap2026Value}`;
+}
+
+export function searchForBoardFromRecap(target?: {
+  badge?: { kind: BadgeKind; id: string };
+  artistKey?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (target?.badge) params.set(badgeParam, `${target.badge.kind}:${target.badge.id}`);
+  if (target?.artistKey) params.set(artistParam, target.artistKey);
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
