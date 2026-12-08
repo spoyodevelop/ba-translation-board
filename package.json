@@ -23,6 +23,7 @@
     "creative:review": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/creativeReview.ts",
     "characters:report": "node --env-file-if-exists=.env.client.local --experimental-strip-types scripts/characterReport.ts",
     "recap:build": "node --env-file-if-exists=.env.client.local --experimental-strip-types scripts/buildRecap2026.ts",
+    "recap:thumbnails": "node --experimental-strip-types scripts/fetchRecapThumbnails.ts",
     "creative:check": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/creativeCheck.ts"
   },
   "dependencies": {
