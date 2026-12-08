@@ -4,8 +4,16 @@ import { AppHeader } from "./components/AppHeader";
 import { SourceLinks } from "./components/SourceLinks";
 import { BoardTabs } from "./components/BoardTabs";
 import { useBoardTab } from "./hooks/useBoardTab";
-import { artistFilterFromSearch, badgeFromSearch, searchForBoard } from "./boardAddress.ts";
-import { useAddressSearch } from "./hooks/useAddressSearch.ts";
+import {
+  artistFilterFromSearch,
+  badgeFromSearch,
+  isRecapFromSearch,
+  searchForBoard,
+  searchForBoardFromRecap,
+  searchForRecap,
+} from "./boardAddress.ts";
+import { navigateSearch, useAddressSearch } from "./hooks/useAddressSearch.ts";
+import { Recap2026Page } from "./recap/Recap2026Page.tsx";
 import { IssueReportButton } from "./components/IssueReportButton";
 import { PostBoard } from "./components/PostBoard";
 import { createBadgeCatalog } from "./badges.ts";
@@ -43,8 +51,49 @@ const badgeCatalog = createBadgeCatalog({
 });
 
 export function TursoBoard() {
-  const tab = useBoardTab();
   const search = useAddressSearch();
+  const personal = usePersonalState();
+
+  if (isRecapFromSearch(search)) {
+    return (
+      <Recap2026Page
+        visitedPostIds={personal.visits}
+        followedArtistCount={personal.followedArtists.length}
+        onBackToBoard={() => {
+          navigateSearch(() => searchForBoardFromRecap());
+          window.scrollTo({ top: 0 });
+        }}
+        onOpenCharacter={(characterId) => {
+          navigateSearch(() =>
+            searchForBoardFromRecap({ badge: { kind: "character", id: characterId } }),
+          );
+          window.scrollTo({ top: 0 });
+        }}
+        onOpenClub={(clubId) => {
+          navigateSearch(() =>
+            searchForBoardFromRecap({ badge: { kind: "club", id: clubId } }),
+          );
+          window.scrollTo({ top: 0 });
+        }}
+        onOpenArtist={(artistKey) => {
+          navigateSearch(() => searchForBoardFromRecap({ artistKey }));
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    );
+  }
+
+  return <BoardView search={search} personal={personal} />;
+}
+
+function BoardView({
+  search,
+  personal,
+}: {
+  search: string;
+  personal: ReturnType<typeof usePersonalState>;
+}) {
+  const tab = useBoardTab();
   const boardConfig = boardConfigs[tab.board];
   const board = useTursoBoard(boardConfig.board);
   useEffect(() => {
@@ -56,7 +105,6 @@ export function TursoBoard() {
     if (!canonical) return;
     canonical.href = `${window.location.origin}/${searchForBoard("", tab.board)}`;
   }, [tab.board]);
-  const personal = usePersonalState();
   const posts = useMemo(
     () => mergePostGroups(board.snapshot.posts, board.snapshot.automaticEdges),
     [board.snapshot],
@@ -88,7 +136,13 @@ export function TursoBoard() {
   if (board.error) status = `목록 연결 오류 · ${board.error}`;
   return (
     <Shell>
-      <AppHeader board={boardConfig} />
+      <AppHeader
+        board={boardConfig}
+        onOpenRecap={() => {
+          navigateSearch(() => searchForRecap());
+          window.scrollTo({ top: 0 });
+        }}
+      />
       <BoardTabs board={tab.board} onSelect={tab.selectBoard} />
       <SourceLinks board={boardConfig} />
       <BoardInfo>

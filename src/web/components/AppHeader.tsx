@@ -3,25 +3,65 @@ import { colors } from "../theme";
 import { feedbackFormUrl } from "../config.ts";
 import type { BoardConfig } from "../../shared/boards.ts";
 
-export function AppHeader({ board }: { board: BoardConfig }) {
+export function AppHeader({
+  board,
+  onOpenRecap,
+}: {
+  board: BoardConfig;
+  onOpenRecap: () => void;
+}) {
   return (
     <header>
       <Eyebrow>{board.eyebrow}</Eyebrow>
       <Title>블루아카이브 {board.label} 탭 모아보기</Title>
-      <FeedbackLink
-        href={feedbackFormUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        피드백 보내기 ↗
-      </FeedbackLink>
+      <HeaderActions>
+        <RecapButton type="button" onClick={onOpenRecap}>
+          ✦ 2026 연말 결산 보기
+        </RecapButton>
+        <FeedbackLink
+          href={feedbackFormUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          피드백 보내기 ↗
+        </FeedbackLink>
+      </HeaderActions>
     </header>
   );
 }
 
+const HeaderActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+`;
+
+const RecapButton = styled.button`
+  padding: 6px 13px;
+  background: rgba(229, 193, 123, 0.13);
+  color: #e5c17b;
+  border: 1px solid rgba(229, 193, 123, 0.36);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: rgba(229, 193, 123, 0.22);
+    border-color: #e5c17b;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #e5c17b;
+    outline-offset: 2px;
+  }
+`;
+
 const FeedbackLink = styled.a`
   display: inline-block;
-  margin-top: 12px;
   color: ${colors.accent};
   font-size: 16px;
   font-weight: 600;
