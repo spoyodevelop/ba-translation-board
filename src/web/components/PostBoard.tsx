@@ -61,6 +61,7 @@ export function PostBoard({
 }: Props) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
+  const [searchField, setSearchField] = useState<SearchField>("title");
   const [recommendationChoice, setRecommendationChoice] = useState("");
   const [minRecommendations, setMinRecommendations] = useState<number | null>(null);
   const { filter: requestedArtistFilter, selectFilter: selectArtistFilter } =
@@ -98,10 +99,19 @@ export function PostBoard({
       return group.posts.some((post) => {
         const meetsMinimum = minRecommendations === null ||
           (post.recommendCount != null && post.recommendCount >= minRecommendations);
-        return meetsMinimum && matchesQuery(post, needle);
+        return meetsMinimum && matchesQuery(post, searchField, needle);
       });
     });
-  }, [groups, hasFilters, query, minRecommendations, artistFilter, followedKeys, selectedBadge]);
+  }, [
+    groups,
+    hasFilters,
+    query,
+    searchField,
+    minRecommendations,
+    artistFilter,
+    followedKeys,
+    selectedBadge,
+  ]);
   // 지금 목록에 그 작가 글이 없으면 팔로우할 때 저장해 둔 이름을 쓴다.
   const selectedArtist = useMemo((): FollowedArtist | null => {
     if (selectedArtistKey === null) return null;
@@ -167,7 +177,7 @@ export function PostBoard({
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          const nextQuery = String(data.get("title") ?? "").trim();
+          const nextQuery = String(data.get("query") ?? "").trim();
           setQuery(nextQuery);
           onSearch({ hasQuery: nextQuery !== "", minRecommend: recommendationChoice });
           const minimum = recommendationChoice === "custom"
@@ -177,11 +187,26 @@ export function PostBoard({
           setPage(1);
         }}
       >
+        <select
+          aria-label="검색 대상"
+          value={searchField}
+          onChange={(event) => {
+            setSearchField(event.target.value as SearchField);
+            // 입력해 둔 검색어가 있으면 바뀐 대상으로 바로 다시 찾는다.
+            const typed = new FormData(event.currentTarget.form!).get("query");
+            setQuery(String(typed ?? "").trim());
+            setPage(1);
+          }}
+        >
+          {searchFields.map((field) => (
+            <option key={field} value={field}>{searchFieldLabels[field]}</option>
+          ))}
+        </select>
         <input
           type="search"
-          name="title"
-          aria-label="제목·작성자 검색"
-          placeholder="제목·작성자 검색"
+          name="query"
+          aria-label={`${searchFieldLabels[searchField]} 검색`}
+          placeholder={`${searchFieldLabels[searchField]} 검색`}
         />
         <select
           aria-label="최소 추천수"
@@ -191,9 +216,9 @@ export function PostBoard({
             setRecommendationChoice(choice);
             // 직접 입력은 숫자를 넣은 뒤 검색 버튼으로 적용한다. 나머지는 고르는 즉시 검색한다.
             if (choice === "custom") return;
-            // 입력해 두고 아직 검색하지 않은 제목도 검색 버튼을 누른 것처럼 함께 적용한다.
-            const title = new FormData(event.currentTarget.form!).get("title");
-            const nextQuery = String(title ?? "").trim();
+            // 입력해 두고 아직 검색하지 않은 검색어도 검색 버튼을 누른 것처럼 함께 적용한다.
+            const typed = new FormData(event.currentTarget.form!).get("query");
+            const nextQuery = String(typed ?? "").trim();
             setQuery(nextQuery);
             onSearch({ hasQuery: nextQuery !== "", minRecommend: choice });
             setMinRecommendations(choice === "" ? null : Number(choice));
@@ -347,10 +372,19 @@ function groupArtists(
   return [...artists].map(([key, name]) => ({ key, name }));
 }
 
+type SearchField = "title" | "author";
+
+const searchFields: SearchField[] = ["title", "author"];
+
+const searchFieldLabels: Record<SearchField, string> = {
+  title: "제목",
+  author: "작성자",
+};
+
 // 작성자 닉네임은 이미 받은 목록에만 있어 화면에서 거른다. DB를 따로 조회하지 않는다.
-function matchesQuery(post: Post, needle: string): boolean {
-  if (post.title.toLowerCase().includes(needle)) return true;
-  return post.author?.toLowerCase().includes(needle) ?? false;
+function matchesQuery(post: Post, field: SearchField, needle: string): boolean {
+  if (field === "author") return post.author?.toLowerCase().includes(needle) ?? false;
+  return post.title.toLowerCase().includes(needle);
 }
 
 function matchesArtistFilter(
