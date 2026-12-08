@@ -16,7 +16,8 @@ import {
 
 type Props = {
   spotlights: Record<string, CharacterSpotlight>;
-  selectedId: string;
+  // 아직 아무도 고르지 않았으면 null. 그때는 전체 1위를 보여 준다.
+  selectedId: string | null;
   onSelectId: (characterId: string) => void;
   onOpenCharacterInBoard: (characterId: string) => void;
   onOpenArtist: (artistKey: string) => void;
@@ -48,7 +49,8 @@ export function CharacterSpotlightSection({
       .slice(0, 12);
   }, [allCharacters, query]);
 
-  const current = spotlights[selectedId] ?? allCharacters[0] ?? null;
+  const picked = selectedId === null ? undefined : spotlights[selectedId];
+  const current = picked ?? allCharacters[0] ?? null;
 
   return (
     <Section id="recap-spotlight">

@@ -31,18 +31,11 @@ export function Recap2026Page({
     visitedPostIds,
     followedArtistCount,
   );
-  const [spotlightId, setSpotlightId] = useState("kei");
+  const [spotlightId, setSpotlightId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = "2026 키보토스 연말 결산 | 블루아카이브 번역·창작 모아보기";
   }, []);
-
-  useEffect(() => {
-    if (summary && !summary.characterSpotlights[spotlightId]) {
-      const firstId = summary.rankings.overall[0]?.id;
-      if (firstId) setSpotlightId(firstId);
-    }
-  }, [summary, spotlightId]);
 
   function focusCharacter(characterId: string) {
     setSpotlightId(characterId);

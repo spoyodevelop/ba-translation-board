@@ -8,6 +8,7 @@ import {
   SectionLead,
   SectionTitle,
   SubtleNote,
+  rankColor,
   recapPalette,
 } from "./recapStyles.ts";
 import { CharacterThumb } from "./CharacterThumb.tsx";
@@ -549,12 +550,7 @@ const ChipRank = styled.span<{ $rank: number }>`
   margin-top: 6px;
   font-size: 10px;
   font-weight: 800;
-  color: ${({ $rank }) =>
-    $rank === 1
-      ? recapPalette.gold
-      : $rank === 2
-        ? recapPalette.silver
-        : recapPalette.bronze};
+  color: ${({ $rank }) => rankColor($rank)};
 `;
 
 const ChipName = styled.span`

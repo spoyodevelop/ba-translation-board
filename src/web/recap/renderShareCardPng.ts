@@ -1,5 +1,6 @@
 import type { PersonalRecap } from "../../recap/personalRecap.ts";
 import { characterThumbnailUrl, schoolEmblemUrl } from "./recapImages.ts";
+import { rankColor } from "./recapStyles.ts";
 
 const W = 1080;
 const H = 1440;
@@ -244,7 +245,7 @@ export async function exportPersonalRecapPng(
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.fillStyle = idx === 0 ? "#f0cf85" : idx === 1 ? "#cbd4e1" : "#d4a27d";
+    ctx.fillStyle = rankColor(idx + 1);
     ctx.font = `800 28px ${fontStack}`;
     ctx.fillText(`${idx + 1}위`, padX + 26, rowY + 49);
 

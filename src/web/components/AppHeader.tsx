@@ -8,18 +8,16 @@ export function AppHeader({
   onOpenRecap,
 }: {
   board: BoardConfig;
-  onOpenRecap?: () => void;
+  onOpenRecap: () => void;
 }) {
   return (
     <header>
       <Eyebrow>{board.eyebrow}</Eyebrow>
       <Title>블루아카이브 {board.label} 탭 모아보기</Title>
       <HeaderActions>
-        {onOpenRecap && (
-          <RecapButton type="button" onClick={onOpenRecap}>
-            ✦ 2026 연말 결산 보기
-          </RecapButton>
-        )}
+        <RecapButton type="button" onClick={onOpenRecap}>
+          ✦ 2026 연말 결산 보기
+        </RecapButton>
         <FeedbackLink
           href={feedbackFormUrl}
           target="_blank"

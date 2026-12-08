@@ -9,6 +9,7 @@ import {
   SectionEyebrow,
   SectionLead,
   SectionTitle,
+  rankColor,
   recapPalette,
 } from "./recapStyles.ts";
 
@@ -180,12 +181,7 @@ const PodiumHead = styled.div`
 const Medal = styled.span<{ $rank: number }>`
   font-size: 12px;
   font-weight: 800;
-  color: ${({ $rank }) =>
-    $rank === 1
-      ? recapPalette.gold
-      : $rank === 2
-        ? recapPalette.silver
-        : recapPalette.bronze};
+  color: ${({ $rank }) => rankColor($rank)};
 `;
 
 const PodiumName = styled.div`

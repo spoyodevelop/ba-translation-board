@@ -18,6 +18,13 @@ export const recapPalette = {
   schoolPalette: ["#62c6f5", "#f0cf85", "#80a995", "#a7b2e6", "#e5989b"],
 } as const;
 
+// 순위 메달 색. 화면 컴포넌트와 공유 카드 PNG가 같은 색을 쓰도록 여기서만 정한다.
+export function rankColor(rank: number): string {
+  if (rank === 1) return recapPalette.gold;
+  if (rank === 2) return recapPalette.silver;
+  return recapPalette.bronze;
+}
+
 export const Section = styled.section`
   position: relative;
   margin-top: 36px;
