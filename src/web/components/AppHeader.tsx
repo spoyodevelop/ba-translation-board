@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
 import { colors } from "../theme";
-import { feedbackFormUrl } from "../config.ts";
+import { feedbackFormUrl, takedownFormUrl } from "../config.ts";
 import type { BoardConfig } from "../../shared/boards.ts";
 
 export function AppHeader({
@@ -25,6 +25,13 @@ export function AppHeader({
         >
           피드백 보내기 ↗
         </FeedbackLink>
+        <TakedownLink
+          href={takedownFormUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          내 글 내리기 요청 ↗
+        </TakedownLink>
       </HeaderActions>
     </header>
   );
@@ -69,6 +76,24 @@ const FeedbackLink = styled.a`
 
   &:hover {
     color: ${colors.textStrong};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${colors.accent};
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+`;
+
+// 대부분의 방문자에게는 필요 없는 링크라 피드백보다 눈에 덜 띄게 둔다.
+const TakedownLink = styled.a`
+  display: inline-block;
+  color: ${colors.textMuted};
+  font-size: 14px;
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: ${colors.text};
   }
 
   &:focus-visible {
