@@ -1,8 +1,10 @@
-// 내리기 요청 폼으로 받은 원문 주소로 글을 목록에서 내린다. --undo를 주면 되돌린다.
-// 조회 API는 CDN에 최대 5분(만료 뒤 갱신 중에는 그보다 조금 더) 캐시되므로 바로 사라지지 않을 수 있다.
+// 내리기 요청 폼으로 받은 원문 주소로 글을 목록에서 내린다. 숨기기 전에 대상 글을 보여 주고 확인을 받는다.
+// --undo를 주면 되돌린다.
+// 조회 API는 CDN에 최대 5분(만료 뒤 갱신 중에는 그보다 조금 더) 캐시되므로 바로 바뀌지 않을 수 있다.
 import { openTursoDatabaseFromEnv } from "../src/database/connection.ts";
 import { createHiddenPostRepository } from "../src/database/hiddenPosts.ts";
 import { postIdFromUrl } from "../src/shared/sites.ts";
+import { confirm } from "./confirm.ts";
 
 const args = process.argv.slice(2);
 const undo = args.includes("--undo");
@@ -23,21 +25,33 @@ if (ids.length < urls.length) process.exit(1);
 
 const client = openTursoDatabaseFromEnv();
 try {
-  const hiddenPosts = createHiddenPostRepository(client);
+  // 맞는 글인지 사람이 확인할 수 있게 제목을 보여 준다. 기본 키로 한 행씩만 읽는다.
+  const labels = new Map<string, string>();
   for (const id of ids) {
-    // 맞는 글인지 사람이 확인할 수 있게 제목을 보여 준다. 기본 키로 한 행만 읽는다.
     const stored = await client.execute({
       sql: "SELECT title, board FROM posts WHERE id = ?",
       args: [id],
     });
     const row = stored.rows[0];
-    const label = row ? `${id} [${row.board}] ${row.title}` : `${id} (아직 수집되지 않은 글)`;
-    if (undo) {
+    labels.set(id, row ? `${id} [${row.board}] ${row.title}` : `${id} (아직 수집되지 않은 글)`);
+  }
+
+  const hiddenPosts = createHiddenPostRepository(client);
+  if (undo) {
+    for (const id of ids) {
       const changed = await hiddenPosts.unhide(id);
-      console.log(`${changed ? "되돌림" : "숨긴 적 없음"}: ${label}`);
+      console.log(`${changed ? "되돌림" : "숨긴 적 없음"}: ${labels.get(id)}`);
+    }
+  } else {
+    console.log(`글 ${ids.length}개를 숨깁니다.`);
+    for (const id of ids) console.log(`  ${labels.get(id)}`);
+    if (await confirm("숨길까요?")) {
+      for (const id of ids) {
+        const changed = await hiddenPosts.hide(id, Date.now());
+        console.log(`${changed ? "숨김" : "이미 숨김"}: ${labels.get(id)}`);
+      }
     } else {
-      const changed = await hiddenPosts.hide(id, Date.now());
-      console.log(`${changed ? "숨김" : "이미 숨김"}: ${label}`);
+      console.log("취소했습니다.");
     }
   }
 } finally {
