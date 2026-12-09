@@ -39,6 +39,8 @@ type Props = {
   loadErrorMessage: string;
   emptyMessage: string;
   showsOriginalArtists: boolean;
+  // null이면 '만화만 보기'를 보여 주지 않는다.
+  matchComicTitle: ((title: string) => boolean) | null;
 };
 
 export function PostBoard({
@@ -58,12 +60,17 @@ export function PostBoard({
   loadErrorMessage,
   emptyMessage,
   showsOriginalArtists,
+  matchComicTitle,
 }: Props) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [searchField, setSearchField] = useState<SearchField>("title");
   const [recommendationChoice, setRecommendationChoice] = useState("");
   const [minRecommendations, setMinRecommendations] = useState<number | null>(null);
+  const [comicsOnly, setComicsOnly] = useState(false);
+  // 만화를 고를 수 없는 board에서는 거르지 않는다.
+  let comicFilter: ((title: string) => boolean) | null = null;
+  if (comicsOnly) comicFilter = matchComicTitle;
   const { filter: requestedArtistFilter, selectFilter: selectArtistFilter } =
     useArtistFilter();
   // 원작 작가를 보여 주지 않는 board에서는 주소에 작가 필터가 남아 있어도 거르지 않는다.
@@ -76,7 +83,8 @@ export function PostBoard({
     query !== "" ||
     minRecommendations !== null ||
     artistFilter !== null ||
-    selectedBadge !== null;
+    selectedBadge !== null ||
+    comicFilter !== null;
   const boardRef = useRef<HTMLElement>(null);
   const groups = useMemo(
     () => groupPosts(posts, artists, badgeCatalog),
@@ -96,6 +104,9 @@ export function PostBoard({
         selectedBadge === null ||
         group.badges.some((badge) => isSameBadge(badge, selectedBadge));
       if (!hasSelectedBadge) return false;
+      // 묶음의 제목 중 하나에만 만화 표시가 있어도 묶음 전체를 만화로 본다.
+      if (comicFilter && !group.posts.some((post) => comicFilter(post.title)))
+        return false;
       return group.posts.some((post) => {
         const meetsMinimum = minRecommendations === null ||
           (post.recommendCount != null && post.recommendCount >= minRecommendations);
@@ -111,6 +122,7 @@ export function PostBoard({
     artistFilter,
     followedKeys,
     selectedBadge,
+    comicFilter,
   ]);
   // 지금 목록에 그 작가 글이 없으면 팔로우할 때 저장해 둔 이름을 쓴다.
   const selectedArtist = useMemo((): FollowedArtist | null => {
@@ -245,6 +257,21 @@ export function PostBoard({
         )}
         <button type="submit">검색</button>
       </SearchForm>
+      {matchComicTitle && (
+        <ComicFilterBar>
+          <ComicToggle
+            type="button"
+            aria-pressed={comicsOnly}
+            onClick={() => {
+              setComicsOnly(!comicsOnly);
+              setPage(1);
+            }}
+          >
+            만화만 보기
+          </ComicToggle>
+          <ComicHint>제목 기준이라 빠지는 만화가 있을 수 있어요.</ComicHint>
+        </ComicFilterBar>
+      )}
       {showsOriginalArtists && (
         <ArtistFilterBar
           filter={artistFilter}
@@ -434,6 +461,52 @@ const BoardHeading = styled.div`
     color: ${colors.textMuted};
     font-size: 14px;
   }
+`;
+
+// 좁은 화면에서도 안내가 버튼 아래로 떨어지지 않고 버튼 옆에서 줄바꿈되게 한다.
+const ComicFilterBar = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid ${colors.border};
+`;
+
+const ComicToggle = styled.button`
+  flex: none;
+  padding: 6px 13px;
+  border: 1px solid ${colors.border};
+  border-radius: 999px;
+  background: ${colors.button};
+  color: ${colors.text};
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: ${colors.buttonHover};
+  }
+
+  &[aria-pressed="true"] {
+    border-color: ${colors.accent};
+    background: ${colors.accentSurface};
+    color: ${colors.accentSurfaceText};
+    font-weight: 700;
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${colors.accent};
+    outline-offset: 2px;
+  }
+`;
+
+const ComicHint = styled.span`
+  min-width: 0;
+  color: ${colors.textMuted};
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
+  text-wrap: balance;
 `;
 
 const SearchForm = styled.form`
