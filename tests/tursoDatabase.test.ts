@@ -12,6 +12,7 @@ import {
 import { migrateTursoDatabase } from "../src/database/schema.ts";
 import { createWorkerRepositories } from "../src/database/repositories.ts";
 import { createBoardSnapshotReader } from "../src/database/boardSnapshot.ts";
+import { createHiddenPostRepository } from "../src/database/hiddenPosts.ts";
 import type {
   CollectedPost,
   AutomaticMatch,
@@ -96,24 +97,87 @@ test("a new database gets the current schema, is durable and excludes browser-on
       (await client.execute("SELECT version FROM board_schema_migrations")).rows.map(
         (row) => row.version,
       ),
-      [8],
+      [9],
     );
   });
 });
 
 test("migration refuses databases older or newer than the current schema", async () => {
   await withDatabase(async (client) => {
-    // 운영 DB처럼 1~8 기록이 모두 있어도 현재 버전이면 그대로 둔다.
+    // 운영 DB처럼 이전 기록이 함께 있어도 현재 버전이면 그대로 둔다.
     await client.execute(
       "INSERT INTO board_schema_migrations(version, applied_at) VALUES (1, 0), (7, 0)",
     );
     await migrateTursoDatabase(client);
-    await client.execute("DELETE FROM board_schema_migrations WHERE version = 8");
+    await client.execute("DELETE FROM board_schema_migrations WHERE version = 9");
     await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 7/);
     await client.execute(
-      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (8, 0), (9, 0)",
+      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (9, 0), (10, 0)",
     );
-    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 9/);
+    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 10/);
+  });
+});
+
+test("a version 8 database gains the hidden post list and keeps its posts", async () => {
+  await withDatabase(async (client) => {
+    await createWorkerRepositories(client, "translation").posts.upsert([post("arca-1")]);
+    // 운영 DB의 지금 상태를 흉내 낸다.
+    await client.batch([
+      "DROP TABLE hidden_posts",
+      "UPDATE board_schema_migrations SET version = 8",
+    ]);
+    await migrateTursoDatabase(client);
+    assert.deepEqual(
+      (await client.execute("SELECT version FROM board_schema_migrations ORDER BY version")).rows.map(
+        (row) => row.version,
+      ),
+      [8, 9],
+    );
+    assert.equal(await createHiddenPostRepository(client).hide("arca-1", 100), true);
+    assert.equal((await createWorkerRepositories(client, "translation").posts.get("arca-1"))?.id, "arca-1");
+    // 다시 실행해도 그대로다.
+    await migrateTursoDatabase(client);
+  });
+});
+
+test("hidden posts leave the snapshot with their matches and artists until they are restored", async () => {
+  await withDatabase(async (client) => {
+    const db = createWorkerRepositories(client, "translation");
+    await db.posts.upsert([post("arca-1", 1000), post("dc-1", 2000), post("dc-2", 3000)]);
+    await db.grouping.commit({ comparisons: [{ ...match, match }], processed: [] });
+    await db.caches.saveSources({
+      postId: "arca-1",
+      version: 1,
+      checkedAt: 100,
+      expiresAt: 200,
+      imageUrl: null,
+      sources: [{ key: "pixiv:10", url: "https://www.pixiv.net/artworks/10" }],
+    });
+    await db.artists.save(
+      { platform: "pixiv", originalId: "10", status: "found", artistId: "7", artistName: "작가", checkedAt: 300 },
+      { userId: "7", xHandle: null },
+    );
+    const reader = createBoardSnapshotReader(client);
+    const hidden = createHiddenPostRepository(client);
+    const before = await reader.load("translation");
+    assert.equal(before.automaticEdges.length, 1);
+    assert.equal(before.artists.length, 1);
+
+    assert.equal(await hidden.hide("arca-1", 500), true);
+    assert.equal(await hidden.hide("arca-1", 600), false);
+    // 원문이 목록에 남아 다시 수집돼도 숨김은 그대로다.
+    await db.posts.upsert([{ ...post("arca-1", 1000), title: "바뀐 제목" }], 700);
+    const after = await reader.load("translation");
+    assert.deepEqual(after.posts.map((p) => p.id), ["dc-2", "dc-1"]);
+    assert.deepEqual(after.automaticEdges, []);
+    assert.deepEqual(after.artists, []);
+
+    assert.equal(await hidden.unhide("arca-1"), true);
+    assert.equal(await hidden.unhide("arca-1"), false);
+    const restored = await reader.load("translation");
+    assert.deepEqual(restored.posts.map((p) => p.id), ["dc-2", "dc-1", "arca-1"]);
+    assert.deepEqual(restored.automaticEdges, before.automaticEdges);
+    assert.deepEqual(restored.artists, before.artists);
   });
 });
 
