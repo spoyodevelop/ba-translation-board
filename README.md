@@ -37,7 +37,7 @@
 3. **문제가 생기면 바로 고치고, 필요하면 그만둬요.** 문제를 알려 주시면 바로 서비스를 고쳐요. 감당하기 어려운 문제라면 서비스를 중단해요.
 4. **허가를 받고 공개했어요.** 공개 전에 아카라이브 블루아카이브 채널과 디시인사이드 블루 아카이브 갤러리의 관리자에게 프로젝트를 보여 드리고 허가를 받았어요.
 
-문제가 있거나 내려 주기를 원하시면 [이슈](https://github.com/spoyodevelop/ba-translation-board/issues)로 알려 주세요.
+내 글을 이 사이트 목록에서 내리고 싶으시면 [내리기 요청 폼](https://docs.google.com/forms/d/e/1FAIpQLScxf8dpGPNlrT0F8b_OC1S02nvfsCUA2AZyd3Km2YlnaONUFQ/viewform)에 원문 링크를 남겨 주세요. 원문은 그대로 두고 이 사이트에서만 빠져요. 그 밖의 문제는 [이슈](https://github.com/spoyodevelop/ba-translation-board/issues)로 알려 주세요.
 
 ## 개인정보
 
