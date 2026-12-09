@@ -13,6 +13,7 @@ import {
   extractSources,
   normalizeSourceUrl,
 } from "../src/sources/extractSources.ts";
+import { postIdFromUrl } from "../src/shared/sites.ts";
 
 test("normalizes source links and ignores profiles", () => {
   assert.equal(
@@ -122,4 +123,24 @@ test("reads the X handle from the redirect of a status link without one", () => 
   assert.equal(xHandleFromStatusRedirect("https://example.com/a/status/5", "5"), null);
   assert.equal(xHandleFromStatusRedirect("https://x.com/i/status/5", "5"), null);
   assert.equal(xHandleFromStatusRedirect("https://x.com/login?redirect=1", "5"), null);
+});
+
+test("reads the post id from pasted Arca and DC post links", () => {
+  const cases: [string, string | null][] = [
+    ["https://arca.live/b/bluearchive/123456", "arca-123456"],
+    ["  https://arca.live/b/bluearchive/123456?category=%EB%B2%88%EC%97%AD&p=2  ", "arca-123456"],
+    ["https://arca.live/b/bluearchive/123456/", "arca-123456"],
+    ["https://gall.dcinside.com/mgallery/board/view/?id=projectmx&no=789&page=1", "dc-789"],
+    ["https://gall.dcinside.com/mgallery/board/view?no=789&id=projectmx", "dc-789"],
+    ["https://m.dcinside.com/board/projectmx/789", "dc-789"],
+    ["https://m.dcinside.com/board/projectmx/789?recommend=1", "dc-789"],
+    // 다른 채널·갤러리, 목록 주소, 주소가 아닌 글은 받지 않는다.
+    ["https://arca.live/b/genshin/123456", null],
+    ["https://arca.live/b/bluearchive?category=%EB%B2%88%EC%97%AD", null],
+    ["https://gall.dcinside.com/mgallery/board/view/?id=other&no=789", null],
+    ["https://gall.dcinside.com/mgallery/board/lists/?id=projectmx", null],
+    ["https://m.dcinside.com/board/other/789", null],
+    ["번역 제목", null],
+  ];
+  for (const [url, id] of cases) assert.equal(postIdFromUrl(url), id, url);
 });

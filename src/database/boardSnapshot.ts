@@ -52,20 +52,34 @@ export function createBoardSnapshotReader(
               ORDER BY s.post_id, s.position`,
             args: [board],
           },
+          {
+            // 숨긴 글은 몇 건뿐이라 board와 상관없이 모두 읽는다.
+            sql: "SELECT post_id FROM hidden_posts",
+            args: [],
+          },
         ],
         "read",
       );
+      // 숨긴 글은 응답에 글·연결·작가 어디에도 남기지 않는다. 남은 글끼리의 연결은 그대로 둔다.
+      const hiddenIds = new Set(results[4].rows.map((row) => String(row.post_id)));
+      const isShown = (id: string) => !hiddenIds.has(id);
       const updatedAt = results[2].rows[0].updated_at;
       return {
-        posts: results[0].rows.map((row) => {
-          const { authorId: _authorId, ...post } = postFromRow(row);
-          return post;
-        }),
-        automaticEdges: results[1].rows.map((row) => ({
-          firstId: String(row.first_post_id),
-          secondId: String(row.second_post_id),
-        })),
-        artists: postArtistsFromRows(results[3].rows),
+        posts: results[0].rows
+          .map((row) => {
+            const { authorId: _authorId, ...post } = postFromRow(row);
+            return post;
+          })
+          .filter((post) => isShown(post.id)),
+        automaticEdges: results[1].rows
+          .map((row) => ({
+            firstId: String(row.first_post_id),
+            secondId: String(row.second_post_id),
+          }))
+          .filter((edge) => isShown(edge.firstId) && isShown(edge.secondId)),
+        artists: postArtistsFromRows(results[3].rows).filter((artist) =>
+          isShown(artist.postId),
+        ),
         updatedAt:
           updatedAt === null ? null : new Date(Number(updatedAt)).toISOString(),
       };

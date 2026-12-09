@@ -5,7 +5,21 @@ const boardList = "'translation', 'creative'";
 
 // 지금 스키마 버전이다. 1~8의 단계별 변경은 git 이력에 있고, 운영 DB는 2026-11-18에 8이 되었다.
 // 새 DB는 아래 정의로 한 번에 만들고, 이후 변경은 이 숫자를 올리는 단계로 더한다.
-const currentSchemaVersion = 8;
+const currentSchemaVersion = 9;
+// 8보다 오래된 DB는 git 이력의 단계별 변경으로 먼저 올린다.
+const oldestUpgradableVersion = 8;
+
+// 작성자 요청으로 목록에서 내린 글이다. 수집과 묶음 판정은 그대로 두고 조회 응답에서만 뺀다.
+// 보관 기간이 지나 지워진 글이 다시 수집돼도 숨김이 남도록 posts를 참조하지 않는다.
+const hiddenPostsTable = `CREATE TABLE hidden_posts (
+    post_id TEXT PRIMARY KEY,
+    hidden_at INTEGER NOT NULL
+  )`;
+
+// 버전마다 그 버전으로 올리는 변경이다. 새 DB의 schema에도 같은 변경이 들어 있어야 한다.
+const upgrades: Record<number, string[]> = {
+  9: [hiddenPostsTable],
+};
 
 // 컬럼 순서는 단계별 변경을 거친 운영 DB와 같게 둔다. VALUES만 쓰는 INSERT가 이 순서에 기댄다.
 const schema = [
@@ -177,6 +191,7 @@ const schema = [
     id INTEGER PRIMARY KEY CHECK (id = 1),
     last_cleanup_day TEXT NOT NULL
   )`,
+  hiddenPostsTable,
 ];
 
 export async function migrateTursoDatabase(client: Client): Promise<void> {
@@ -196,11 +211,22 @@ export async function migrateTursoDatabase(client: Client): Promise<void> {
         sql: "INSERT INTO board_schema_migrations(version, applied_at) VALUES (?, ?)",
         args: [currentSchemaVersion, Date.now()],
       });
-    } else if (version !== currentSchemaVersion) {
-      // 8보다 오래된 DB는 git 이력의 단계별 변경으로 먼저 올린다. 더 새로운 DB는 이 코드가 모르는 구조다.
-      throw new Error(
-        `지원하지 않는 번역 보드 DB 스키마 버전입니다: ${version} (지원: ${currentSchemaVersion})`,
-      );
+    } else {
+      const from = Number(version);
+      // 더 새로운 DB는 이 코드가 모르는 구조다.
+      if (from < oldestUpgradableVersion || from > currentSchemaVersion)
+        throw new Error(
+          `지원하지 않는 번역 보드 DB 스키마 버전입니다: ${version} (지원: ${oldestUpgradableVersion}~${currentSchemaVersion})`,
+        );
+      for (let next = from + 1; next <= currentSchemaVersion; next++) {
+        await transaction.batch([
+          ...upgrades[next],
+          {
+            sql: "INSERT INTO board_schema_migrations(version, applied_at) VALUES (?, ?)",
+            args: [next, Date.now()],
+          },
+        ]);
+      }
     }
     await transaction.commit();
   } finally {

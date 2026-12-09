@@ -64,6 +64,34 @@ export function arcaPostIdFromPath(pathname: string): string | null {
   return match?.[1] ?? null;
 }
 
+// 사람이 붙여 넣은 원문 주소에서 저장된 글 ID를 찾는다. 쿼리가 붙은 주소와 디시 모바일 주소도 받는다.
+// 이 채널·갤러리의 글 주소가 아니면 null이다.
+export function postIdFromUrl(text: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return null;
+  }
+  if (url.hostname === "arca.live") {
+    const sourceId = arcaPostIdFromPath(url.pathname.replace(/\/$/, ""));
+    return sourceId === null ? null : `arca-${sourceId}`;
+  }
+  if (url.hostname === "gall.dcinside.com") {
+    const no = url.searchParams.get("no") ?? "";
+    const isGalleryPost =
+      /^\/mgallery\/board\/view\/?$/.test(url.pathname) &&
+      url.searchParams.get("id") === dcGalleryId;
+    if (!isGalleryPost || !/^\d+$/.test(no)) return null;
+    return `dc-${no}`;
+  }
+  if (url.hostname === "m.dcinside.com") {
+    const match = new RegExp(`^/board/${dcGalleryId}/(\\d+)/?$`).exec(url.pathname);
+    return match ? `dc-${match[1]}` : null;
+  }
+  return null;
+}
+
 export function isArcaBoardList(url: URL): boolean {
   if (url.pathname !== arcaChannelUrl.pathname) return false;
   const category = url.searchParams.get("category");
