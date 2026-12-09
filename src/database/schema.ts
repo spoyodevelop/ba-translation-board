@@ -5,7 +5,7 @@ const boardList = "'translation', 'creative'";
 
 // 지금 스키마 버전이다. 1~8의 단계별 변경은 git 이력에 있고, 운영 DB는 2026-11-18에 8이 되었다.
 // 새 DB는 아래 정의로 한 번에 만들고, 이후 변경은 이 숫자를 올리는 단계로 더한다.
-const currentSchemaVersion = 9;
+const currentSchemaVersion = 10;
 // 8보다 오래된 DB는 git 이력의 단계별 변경으로 먼저 올린다.
 const oldestUpgradableVersion = 8;
 
@@ -16,9 +16,20 @@ const hiddenPostsTable = `CREATE TABLE hidden_posts (
     hidden_at INTEGER NOT NULL
   )`;
 
+// 작성자 본인 요청으로 그 작성자의 글을 모두 목록에서 내린다. 앞으로 올라올 글도 빠진다.
+// 디시는 고정 아이디, 아카는 닉네임으로 찾는다. 디시 유동은 같은 닉네임을 여러 사람이 써서 받지 않는다.
+// 닉네임·아이디가 들어가므로 이 목록은 DB에만 두고 git에는 남기지 않는다.
+const hiddenAuthorsTable = `CREATE TABLE hidden_authors (
+    source TEXT NOT NULL CHECK (source IN ('arca', 'dc')),
+    author_key TEXT NOT NULL CHECK (author_key != ''),
+    hidden_at INTEGER NOT NULL,
+    PRIMARY KEY(source, author_key)
+  )`;
+
 // 버전마다 그 버전으로 올리는 변경이다. 새 DB의 schema에도 같은 변경이 들어 있어야 한다.
 const upgrades: Record<number, string[]> = {
   9: [hiddenPostsTable],
+  10: [hiddenAuthorsTable],
 };
 
 // 컬럼 순서는 단계별 변경을 거친 운영 DB와 같게 둔다. VALUES만 쓰는 INSERT가 이 순서에 기댄다.
@@ -192,6 +203,7 @@ const schema = [
     last_cleanup_day TEXT NOT NULL
   )`,
   hiddenPostsTable,
+  hiddenAuthorsTable,
 ];
 
 export async function migrateTursoDatabase(client: Client): Promise<void> {

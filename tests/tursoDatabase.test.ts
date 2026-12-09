@@ -13,6 +13,7 @@ import { migrateTursoDatabase } from "../src/database/schema.ts";
 import { createWorkerRepositories } from "../src/database/repositories.ts";
 import { createBoardSnapshotReader } from "../src/database/boardSnapshot.ts";
 import { createHiddenPostRepository } from "../src/database/hiddenPosts.ts";
+import { createHiddenAuthorRepository } from "../src/database/hiddenAuthors.ts";
 import type {
   CollectedPost,
   AutomaticMatch,
@@ -97,7 +98,7 @@ test("a new database gets the current schema, is durable and excludes browser-on
       (await client.execute("SELECT version FROM board_schema_migrations")).rows.map(
         (row) => row.version,
       ),
-      [9],
+      [10],
     );
   });
 });
@@ -109,21 +110,21 @@ test("migration refuses databases older or newer than the current schema", async
       "INSERT INTO board_schema_migrations(version, applied_at) VALUES (1, 0), (7, 0)",
     );
     await migrateTursoDatabase(client);
-    await client.execute("DELETE FROM board_schema_migrations WHERE version = 9");
+    await client.execute("DELETE FROM board_schema_migrations WHERE version = 10");
     await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 7/);
     await client.execute(
-      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (9, 0), (10, 0)",
+      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (10, 0), (11, 0)",
     );
-    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 10/);
+    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 11/);
   });
 });
 
-test("a version 8 database gains the hidden post list and keeps its posts", async () => {
+test("a version 8 database gains the hidden post and author lists and keeps its posts", async () => {
   await withDatabase(async (client) => {
     await createWorkerRepositories(client, "translation").posts.upsert([post("arca-1")]);
-    // 운영 DB의 지금 상태를 흉내 낸다.
     await client.batch([
       "DROP TABLE hidden_posts",
+      "DROP TABLE hidden_authors",
       "UPDATE board_schema_migrations SET version = 8",
     ]);
     await migrateTursoDatabase(client);
@@ -131,9 +132,10 @@ test("a version 8 database gains the hidden post list and keeps its posts", asyn
       (await client.execute("SELECT version FROM board_schema_migrations ORDER BY version")).rows.map(
         (row) => row.version,
       ),
-      [8, 9],
+      [8, 9, 10],
     );
     assert.equal(await createHiddenPostRepository(client).hide("arca-1", 100), true);
+    assert.equal(await createHiddenAuthorRepository(client).hide("arca", "번역가", 100), true);
     assert.equal((await createWorkerRepositories(client, "translation").posts.get("arca-1"))?.id, "arca-1");
     // 다시 실행해도 그대로다.
     await migrateTursoDatabase(client);
@@ -178,6 +180,44 @@ test("hidden posts leave the snapshot with their matches and artists until they 
     assert.deepEqual(restored.posts.map((p) => p.id), ["dc-2", "dc-1", "arca-1"]);
     assert.deepEqual(restored.automaticEdges, before.automaticEdges);
     assert.deepEqual(restored.artists, before.artists);
+  });
+});
+
+test("a hidden author's posts leave the snapshot, including later ones, by DC id or Arca nickname", async () => {
+  await withDatabase(async (client) => {
+    const db = createWorkerRepositories(client, "translation");
+    const by = (id: string, time: number, author: string, authorId: string | null = null) => ({
+      ...post(id, time),
+      author,
+      authorId,
+    });
+    await db.posts.upsert([
+      by("dc-1", 1000, "고닉", "uid-a"),
+      // 같은 고닉이 닉네임을 바꿔도 아이디로 함께 빠진다.
+      by("dc-2", 2000, "새닉", "uid-a"),
+      // 같은 닉네임을 쓰는 유동은 남는다.
+      by("dc-3", 3000, "고닉"),
+      by("arca-1", 4000, "번역가"),
+      by("arca-2", 5000, "다른사람"),
+    ]);
+    await db.grouping.commit({ comparisons: [{ ...match, match }], processed: [] });
+    const reader = createBoardSnapshotReader(client);
+    const authors = createHiddenAuthorRepository(client);
+    const ids = async () => (await reader.load("translation")).posts.map((p) => p.id);
+
+    assert.equal(await authors.hide("dc", "uid-a", 100), true);
+    assert.equal(await authors.hide("dc", "uid-a", 200), false);
+    assert.equal(await authors.hide("arca", "번역가", 100), true);
+    assert.deepEqual(await ids(), ["arca-2", "dc-3"]);
+    assert.deepEqual((await reader.load("translation")).automaticEdges, []);
+
+    // 숨긴 뒤에 올라온 글도 빠진다.
+    await db.posts.upsert([by("dc-4", 6000, "고닉", "uid-a"), by("arca-3", 7000, "번역가")]);
+    assert.deepEqual(await ids(), ["arca-2", "dc-3"]);
+
+    assert.equal(await authors.unhide("dc", "uid-a"), true);
+    assert.equal(await authors.unhide("dc", "uid-a"), false);
+    assert.deepEqual(await ids(), ["dc-4", "arca-2", "dc-3", "dc-2", "dc-1"]);
   });
 });
 
