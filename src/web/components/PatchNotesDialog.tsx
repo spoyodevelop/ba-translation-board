@@ -7,8 +7,12 @@ import { colors } from "../theme";
 export function PatchNotesDialog({ onClose }: { onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // 열릴 때 한 번만 포커스를 옮긴다. onClose가 바뀔 때마다 옮기면 다시 그려질 때 포커스를 빼앗는다.
   useEffect(() => {
     closeRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
