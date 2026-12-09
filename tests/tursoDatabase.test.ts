@@ -98,7 +98,7 @@ test("a new database gets the current schema, is durable and excludes browser-on
       (await client.execute("SELECT version FROM board_schema_migrations")).rows.map(
         (row) => row.version,
       ),
-      [10],
+      [11],
     );
   });
 });
@@ -110,12 +110,12 @@ test("migration refuses databases older or newer than the current schema", async
       "INSERT INTO board_schema_migrations(version, applied_at) VALUES (1, 0), (7, 0)",
     );
     await migrateTursoDatabase(client);
-    await client.execute("DELETE FROM board_schema_migrations WHERE version = 10");
+    await client.execute("DELETE FROM board_schema_migrations WHERE version = 11");
     await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 7/);
     await client.execute(
-      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (10, 0), (11, 0)",
+      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (11, 0), (12, 0)",
     );
-    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 11/);
+    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 12/);
   });
 });
 
@@ -125,6 +125,9 @@ test("a version 8 database gains the hidden post and author lists and keeps its 
     await client.batch([
       "DROP TABLE hidden_posts",
       "DROP TABLE hidden_authors",
+      "DROP TABLE archived_posts",
+      "DROP TABLE archived_post_sources",
+      "DROP TABLE archived_matches",
       "UPDATE board_schema_migrations SET version = 8",
     ]);
     await migrateTursoDatabase(client);
@@ -132,8 +135,9 @@ test("a version 8 database gains the hidden post and author lists and keeps its 
       (await client.execute("SELECT version FROM board_schema_migrations ORDER BY version")).rows.map(
         (row) => row.version,
       ),
-      [8, 9, 10],
+      [8, 9, 10, 11],
     );
+    assert.equal((await client.execute("SELECT COUNT(*) AS n FROM archived_posts")).rows[0].n, 0);
     assert.equal(await createHiddenPostRepository(client).hide("arca-1", 100), true);
     assert.equal(await createHiddenAuthorRepository(client).hide("arca", "번역가", 100), true);
     assert.equal((await createWorkerRepositories(client, "translation").posts.get("arca-1"))?.id, "arca-1");
@@ -931,8 +935,14 @@ test("post retention clamps months in Korea, rolls back failures and runs once p
     });
     await client.execute(`CREATE TRIGGER fail_cleanup BEFORE DELETE ON posts
       BEGIN SELECT RAISE(ABORT, 'test interruption'); END`);
+    await client.execute({
+      sql: "INSERT INTO artwork_artists(platform, original_id, status, artist_id, artist_name, checked_at) VALUES ('x', '123', 'found', 'a1', '작가', 100)",
+      args: [],
+    });
     await assert.rejects(db.posts.pruneExpired(today), /test interruption/);
     assert.equal((await client.execute("SELECT * FROM post_retention")).rows.length, 0);
+    // 삭제가 실패하면 보관 복사도 함께 되돌린다.
+    assert.equal((await client.execute("SELECT * FROM archived_posts")).rows.length, 0);
     assert.ok(await db.posts.get("arca-1"));
     await client.execute("DROP TRIGGER fail_cleanup");
     assert.equal(await db.posts.pruneExpired(today), 1);
@@ -942,6 +952,19 @@ test("post retention clamps months in Korea, rolls back failures and runs once p
     assert.equal((await client.execute("SELECT * FROM match_sources")).rows.length, 0);
     assert.equal((await client.execute("SELECT * FROM source_cache")).rows.length, 0);
     assert.equal((await client.execute("SELECT * FROM post_sources")).rows.length, 0);
+    // 지운 글과 그 출처·작가·연결은 보관 표에 남고, 남은 글은 옮기지 않는다.
+    assert.deepEqual(
+      (await client.execute("SELECT id, board, published_at, archived_at FROM archived_posts")).rows.map((row) => ({ ...row })),
+      [{ id: "arca-1", board: "translation", published_at: cutoff - 1, archived_at: today }],
+    );
+    assert.deepEqual(
+      (await client.execute("SELECT post_id, platform, original_id, url, artist_id, artist_name FROM archived_post_sources")).rows.map((row) => ({ ...row })),
+      [{ post_id: "arca-1", platform: "x", original_id: "123", url: "https://x.com/a/status/123", artist_id: "a1", artist_name: "작가" }],
+    );
+    assert.deepEqual(
+      (await client.execute("SELECT first_post_id, second_post_id, board FROM archived_matches")).rows.map((row) => ({ ...row })),
+      [{ first_post_id: "arca-1", second_post_id: "dc-1", board: "translation" }],
+    );
 
     await db.posts.upsert([post("arca-2", cutoff - 1)]);
     const creative = createWorkerRepositories(client, "creative");
@@ -952,5 +975,6 @@ test("post retention clamps months in Korea, rolls back failures and runs once p
     // 보관 기간은 board와 상관없이 적용되므로 창작 글도 함께 지운다.
     assert.equal(await db.posts.pruneExpired(midnight), 3);
     assert.equal(await creative.posts.get("dc-9"), null);
+    assert.equal((await client.execute("SELECT * FROM archived_posts")).rows.length, 4);
   });
 });

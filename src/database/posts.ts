@@ -104,24 +104,60 @@ export function createPostRepository(client: RepositoryClient, board: Board) {
       const lastDay = state.rows[0]?.last_cleanup_day;
       if (typeof lastDay === "string" && lastDay >= today) return 0;
 
-      // 날짜 선점과 삭제가 함께 커밋되어야 실패 후 같은 날 다시 시도할 수 있다.
+      // 지우는 글은 보관 표로 옮긴다. 복사·삭제·날짜 기록이 한 batch로 커밋되어야
+      // 복사 없이 지워지는 일이 없고, 실패하면 같은 날 다시 시도할 수 있다.
+      // 연결된 출처·연결·작가는 글을 지울 때 함께 사라지므로 글보다 먼저 복사한다.
+      // 글 표부터 읽도록 CROSS JOIN으로 고정해, 지우는 글 수만큼만 읽게 한다.
+      const expired = `p.board IN (${boards.map(() => "?").join(", ")}) AND p.published_at < ?`;
+      const expiredArgs = [...boards, cutoff];
+      const matchColumns =
+        "m.first_post_id, m.second_post_id, m.board, m.algorithm_version, m.matched_at, m.image_evidence_json, m.title_evidence_json, m.creative_evidence_json";
       const results = await client.batch(
         [
+          {
+            sql: `INSERT OR REPLACE INTO archived_posts(id, source, source_id, title, url, author, published_at,
+                view_count, recommend_count, board, author_id, archived_at)
+              SELECT p.id, p.source, p.source_id, p.title, p.url, p.author, p.published_at,
+                p.view_count, p.recommend_count, p.board, p.author_id, ?
+              FROM posts p WHERE ${expired}`,
+            args: [now, ...expiredArgs],
+          },
+          {
+            sql: `INSERT OR REPLACE INTO archived_post_sources(post_id, position, platform, original_id, url,
+                artist_id, artist_name, x_handle)
+              SELECT s.post_id, s.position, s.platform, s.original_id, s.url, a.artist_id, a.artist_name, pp.x_handle
+              FROM posts p
+              CROSS JOIN post_sources s
+              LEFT JOIN artwork_artists a ON a.platform = s.platform AND a.original_id = s.original_id AND a.status = 'found'
+              LEFT JOIN pixiv_profiles pp ON s.platform = 'pixiv' AND pp.user_id = a.artist_id
+              WHERE s.post_id = p.id AND ${expired}`,
+            args: expiredArgs,
+          },
+          {
+            // 연결은 두 글 중 어느 쪽이 지워져도 사라지므로 양쪽 방향을 모두 찾는다.
+            sql: `INSERT OR REPLACE INTO archived_matches(first_post_id, second_post_id, board, algorithm_version,
+                matched_at, image_evidence_json, title_evidence_json, creative_evidence_json)
+              SELECT ${matchColumns} FROM posts p CROSS JOIN automatic_matches m
+                WHERE m.first_post_id = p.id AND ${expired}
+              UNION
+              SELECT ${matchColumns} FROM posts p CROSS JOIN automatic_matches m
+                WHERE m.second_post_id = p.id AND ${expired}`,
+            args: [...expiredArgs, ...expiredArgs],
+          },
+          {
+            sql: `DELETE FROM posts AS p WHERE ${expired}`,
+            args: expiredArgs,
+          },
           {
             sql: `INSERT INTO post_retention(id, last_cleanup_day) VALUES (1, ?)
               ON CONFLICT(id) DO UPDATE SET last_cleanup_day = excluded.last_cleanup_day
               WHERE post_retention.last_cleanup_day < excluded.last_cleanup_day`,
             args: [today],
           },
-          {
-            sql: `DELETE FROM posts WHERE board IN (${boards.map(() => "?").join(", ")})
-              AND published_at < ? AND changes() = 1`,
-            args: [...boards, cutoff],
-          },
         ],
         "write",
       );
-      return results[1].rowsAffected;
+      return results[3].rowsAffected;
     },
     async get(id: string): Promise<StoredPost | null> {
       const result = await client.execute({
