@@ -1,21 +1,21 @@
 import styled from "@emotion/styled";
+import type { DateRange } from "../dateJump.ts";
 import { colors } from "../theme";
 
 type Props = {
-  oldestDate: string;
-  newestDate: string;
+  range: DateRange;
   onJump: (date: string) => void;
 };
 
 // 고른 날짜는 이동 뒤 페이지를 넘기면 맞지 않게 되므로 상태로 붙잡지 않는다.
-export function DateJump({ oldestDate, newestDate, onJump }: Props) {
+export function DateJump({ range, onJump }: Props) {
   return (
     <DateInput
       type="date"
       aria-label="날짜로 이동"
       title="날짜로 이동"
-      min={oldestDate}
-      max={newestDate}
+      min={range.oldest}
+      max={range.newest}
       onChange={(event) => onJump(event.target.value)}
     />
   );

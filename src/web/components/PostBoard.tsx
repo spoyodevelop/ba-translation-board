@@ -17,7 +17,7 @@ import type { ArtistFilter } from "../boardAddress.ts";
 import type { FollowedArtist } from "../personalState.ts";
 import { ArtistFilterBar } from "./ArtistFilterBar";
 import { pageSize } from "../config";
-import { pageForDate, toDateInputValue } from "../dateJump.ts";
+import { dateRange, pageForDate } from "../dateJump.ts";
 import { DateJump } from "./DateJump";
 import { colors } from "../theme";
 import { Pagination } from "./Pagination";
@@ -145,6 +145,7 @@ export function PostBoard({
     () => filteredGroups.map((group) => group.publishedAt),
     [filteredGroups],
   );
+  const jumpRange = useMemo(() => dateRange(newestFirstTimes), [newestFirstTimes]);
 
   function selectArtist(next: ArtistFilter | null) {
     selectArtistFilter(next);
@@ -303,11 +304,7 @@ export function PostBoard({
           totalPages={totalPages}
           onPageChange={goToPage}
         >
-          <DateJump
-            oldestDate={toDateInputValue(newestFirstTimes[newestFirstTimes.length - 1])}
-            newestDate={toDateInputValue(newestFirstTimes[0])}
-            onJump={jumpToDate}
-          />
+          {jumpRange && <DateJump range={jumpRange} onJump={jumpToDate} />}
         </Pagination>
       )}
       {loading && <State>불러오는 중…</State>}

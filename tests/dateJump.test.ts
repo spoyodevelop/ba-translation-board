@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pageForDate, toDateInputValue } from "../src/web/dateJump.ts";
+import { dateRange, pageForDate } from "../src/web/dateJump.ts";
 
 const at = (month: number, day: number, hour = 12) =>
   new Date(2026, month - 1, day, hour).getTime();
@@ -28,7 +28,10 @@ test("목록 기간 밖이나 입력 중인 날짜는 이동하지 않는다", (
   assert.equal(pageForDate([], "2026-10-15", 2), null);
 });
 
-test("날짜 입력값은 로컬 달력 날짜다", () => {
-  assert.equal(toDateInputValue(at(1, 5, 0)), "2026-01-05");
-  assert.equal(toDateInputValue(at(12, 31, 23)), "2026-12-31");
+test("고를 수 있는 기간은 목록 양 끝 글의 로컬 달력 날짜다", () => {
+  assert.deepEqual(dateRange([at(12, 31, 23), at(1, 5, 0)]), {
+    oldest: "2026-01-05",
+    newest: "2026-12-31",
+  });
+  assert.equal(dateRange([]), null);
 });
