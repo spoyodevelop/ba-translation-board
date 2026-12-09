@@ -18,6 +18,7 @@
     "test:client": "node --experimental-strip-types --test tests/boardClient.test.ts tests/badgeCatalog.test.ts tests/recap.test.ts",
     "turso:migrate": "node --experimental-strip-types scripts/tursoDatabase.ts",
     "posts:hide": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/hidePost.ts",
+    "authors:hide": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/hideAuthor.ts",
     "test:live": "node --experimental-strip-types --test tests/liveWorker.test.ts",
     "worker": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/worker.ts",
     "creative:aliases": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/creativeAliases.ts",

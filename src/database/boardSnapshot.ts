@@ -4,6 +4,7 @@ import type { StoredPost } from "./types.ts";
 import type { GroupEdge } from "../grouping/postGroups.ts";
 import type { Board } from "../shared/boards.ts";
 import { artistIdentity } from "../sources/originalArtists.ts";
+import { hiddenAuthorKey } from "./hiddenAuthors.ts";
 
 // 디시 고닉 아이디는 판정에만 쓰므로 누구나 받는 조회 응답에서 뺀다.
 export type PublicPost = Omit<StoredPost, "authorId">;
@@ -57,20 +58,30 @@ export function createBoardSnapshotReader(
             sql: "SELECT post_id FROM hidden_posts",
             args: [],
           },
+          {
+            sql: "SELECT source, author_key FROM hidden_authors",
+            args: [],
+          },
         ],
         "read",
       );
-      // 숨긴 글은 응답에 글·연결·작가 어디에도 남기지 않는다. 남은 글끼리의 연결은 그대로 둔다.
+      // 숨긴 글과 숨긴 작성자의 글은 응답에 글·연결·작가 어디에도 남기지 않는다. 남은 글끼리의 연결은 그대로 둔다.
+      const stored = results[0].rows.map(postFromRow);
       const hiddenIds = new Set(results[4].rows.map((row) => String(row.post_id)));
+      const hiddenAuthors = new Set(
+        results[5].rows.map((row) => `${row.source} ${row.author_key}`),
+      );
+      for (const post of stored) {
+        const key = hiddenAuthorKey(post);
+        if (key !== null && hiddenAuthors.has(`${post.source} ${key}`))
+          hiddenIds.add(post.id);
+      }
       const isShown = (id: string) => !hiddenIds.has(id);
       const updatedAt = results[2].rows[0].updated_at;
       return {
-        posts: results[0].rows
-          .map((row) => {
-            const { authorId: _authorId, ...post } = postFromRow(row);
-            return post;
-          })
-          .filter((post) => isShown(post.id)),
+        posts: stored
+          .filter((post) => isShown(post.id))
+          .map(({ authorId: _authorId, ...post }) => post),
         automaticEdges: results[1].rows
           .map((row) => ({
             firstId: String(row.first_post_id),
