@@ -98,7 +98,7 @@ test("a new database gets the current schema, is durable and excludes browser-on
       (await client.execute("SELECT version FROM board_schema_migrations")).rows.map(
         (row) => row.version,
       ),
-      [11],
+      [12],
     );
   });
 });
@@ -110,12 +110,12 @@ test("migration refuses databases older or newer than the current schema", async
       "INSERT INTO board_schema_migrations(version, applied_at) VALUES (1, 0), (7, 0)",
     );
     await migrateTursoDatabase(client);
-    await client.execute("DELETE FROM board_schema_migrations WHERE version = 11");
+    await client.execute("DELETE FROM board_schema_migrations WHERE version = 12");
     await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 7/);
     await client.execute(
-      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (11, 0), (12, 0)",
+      "INSERT INTO board_schema_migrations(version, applied_at) VALUES (12, 0), (13, 0)",
     );
-    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 12/);
+    await assert.rejects(migrateTursoDatabase(client), /스키마 버전입니다: 13/);
   });
 });
 
@@ -128,6 +128,8 @@ test("a version 8 database gains the hidden post and author lists and keeps its 
       "DROP TABLE archived_posts",
       "DROP TABLE archived_post_sources",
       "DROP TABLE archived_matches",
+      "DROP INDEX jev_title_decisions_second",
+      "DROP INDEX jev_title_decisions_expiry",
       "UPDATE board_schema_migrations SET version = 8",
     ]);
     await migrateTursoDatabase(client);
@@ -135,7 +137,7 @@ test("a version 8 database gains the hidden post and author lists and keeps its 
       (await client.execute("SELECT version FROM board_schema_migrations ORDER BY version")).rows.map(
         (row) => row.version,
       ),
-      [8, 9, 10, 11],
+      [8, 9, 10, 11, 12],
     );
     assert.equal((await client.execute("SELECT COUNT(*) AS n FROM archived_posts")).rows[0].n, 0);
     assert.equal(await createHiddenPostRepository(client).hide("arca-1", 100), true);

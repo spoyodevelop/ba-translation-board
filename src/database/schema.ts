@@ -5,7 +5,7 @@ const boardList = "'translation', 'creative'";
 
 // 지금 스키마 버전이다. 1~8의 단계별 변경은 git 이력에 있고, 운영 DB는 2026-11-18에 8이 되었다.
 // 새 DB는 아래 정의로 한 번에 만들고, 이후 변경은 이 숫자를 올리는 단계로 더한다.
-const currentSchemaVersion = 11;
+const currentSchemaVersion = 12;
 // 8보다 오래된 DB는 git 이력의 단계별 변경으로 먼저 올린다.
 const oldestUpgradableVersion = 8;
 
@@ -76,11 +76,19 @@ const archiveTables = [
   archivedMatchesTable,
 ];
 
+// 글을 지울 때 CASCADE가 두 번째 글로 판정을 찾고, 판정을 저장할 때마다 만료된 판정을 지운다.
+// 기본 키는 첫 번째 글로만 찾을 수 있어, 인덱스가 없으면 두 경우 모두 표 전체를 읽는다.
+const titleDecisionIndexes = [
+  "CREATE INDEX jev_title_decisions_second ON jev_title_decisions(second_post_id)",
+  "CREATE INDEX jev_title_decisions_expiry ON jev_title_decisions(evaluated_at)",
+];
+
 // 버전마다 그 버전으로 올리는 변경이다. 새 DB의 schema에도 같은 변경이 들어 있어야 한다.
 const upgrades: Record<number, string[]> = {
   9: [hiddenPostsTable],
   10: [hiddenAuthorsTable],
   11: archiveTables,
+  12: titleDecisionIndexes,
 };
 
 // 컬럼 순서는 단계별 변경을 거친 운영 DB와 같게 둔다. VALUES만 쓰는 INSERT가 이 순서에 기댄다.
@@ -256,6 +264,7 @@ const schema = [
   hiddenPostsTable,
   hiddenAuthorsTable,
   ...archiveTables,
+  ...titleDecisionIndexes,
 ];
 
 export async function migrateTursoDatabase(client: Client): Promise<void> {
