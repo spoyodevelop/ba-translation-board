@@ -205,6 +205,9 @@ test("a hidden author's posts leave the snapshot, including later ones, by DC id
     const authors = createHiddenAuthorRepository(client);
     const ids = async () => (await reader.load("translation")).posts.map((p) => p.id);
 
+    // 숨기기 전 확인 목록은 같은 아이디의 글만 최신순으로 보여 주고, 같은 닉네임의 유동 글은 넣지 않는다.
+    assert.deepEqual((await authors.listPosts("dc", "uid-a")).map((p) => p.id), ["dc-2", "dc-1"]);
+    assert.deepEqual((await authors.listPosts("arca", "번역가")).map((p) => p.id), ["arca-1"]);
     assert.equal(await authors.hide("dc", "uid-a", 100), true);
     assert.equal(await authors.hide("dc", "uid-a", 200), false);
     assert.equal(await authors.hide("arca", "번역가", 100), true);
