@@ -17,6 +17,7 @@ import { Recap2026Page } from "./recap/Recap2026Page.tsx";
 import { IssueReportButton } from "./components/IssueReportButton";
 import { PostBoard } from "./components/PostBoard";
 import { createBadgeCatalog } from "./badges.ts";
+import { isComicTitle } from "./comicTitles.ts";
 import { characterAliases, characters } from "../characters/characterList.ts";
 import { clubs } from "../characters/clubList.ts";
 import { createBadgeMatcher } from "../characters/matchBadges.ts";
@@ -180,6 +181,7 @@ function BoardView({
         loadErrorMessage="목록을 불러오지 못했어요. 잠시 후 다시 접속해 주세요."
         emptyMessage="새 글이 수집되면 여기에 표시돼요."
         showsOriginalArtists={boardConfig.showsOriginalArtists}
+        matchComicTitle={boardConfig.showsComicFilter ? isComicTitle : null}
       />
       {/* 다른 사이트처럼 짧게 알린다. 수집 항목을 나열하면 오히려 감시처럼 읽힌다. */}
       <AnalyticsNotice>

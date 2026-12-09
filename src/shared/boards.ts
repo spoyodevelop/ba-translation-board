@@ -17,6 +17,8 @@ export type BoardConfig = {
   dcHeadLabel: string;
   // 원작 작가 보기·팔로우를 보여 줄지다. 작가는 번역 글에 실린 원작 출처에서만 찾는다.
   showsOriginalArtists: boolean;
+  // '만화만 보기'를 보여 줄지다. 창작 글만 제목의 만화 표시로 고를 수 있다.
+  showsComicFilter: boolean;
 };
 
 export const boardConfigs: Record<Board, BoardConfig> = {
@@ -28,6 +30,8 @@ export const boardConfigs: Record<Board, BoardConfig> = {
     dcSearchHead: "120",
     dcHeadLabel: "번역",
     showsOriginalArtists: true,
+    // 번역 글은 거의 모두 만화라 고를 필요가 없다.
+    showsComicFilter: false,
   },
   creative: {
     board: "creative",
@@ -38,5 +42,6 @@ export const boardConfigs: Record<Board, BoardConfig> = {
     dcHeadLabel: "창작",
     // 창작 글은 직접 그린 작품이라 원작 작가가 없다.
     showsOriginalArtists: false,
+    showsComicFilter: true,
   },
 };
