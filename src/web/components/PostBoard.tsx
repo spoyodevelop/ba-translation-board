@@ -17,6 +17,8 @@ import type { ArtistFilter } from "../boardAddress.ts";
 import type { FollowedArtist } from "../personalState.ts";
 import { ArtistFilterBar } from "./ArtistFilterBar";
 import { pageSize } from "../config";
+import { pageForDate, toDateInputValue } from "../dateJump.ts";
+import { DateJump } from "./DateJump";
 import { colors } from "../theme";
 import { Pagination } from "./Pagination";
 import { PostGroupItem } from "./PostGroupItem";
@@ -139,6 +141,10 @@ export function PostBoard({
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
+  const newestFirstTimes = useMemo(
+    () => filteredGroups.map((group) => group.publishedAt),
+    [filteredGroups],
+  );
 
   function selectArtist(next: ArtistFilter | null) {
     selectArtistFilter(next);
@@ -172,6 +178,12 @@ export function PostBoard({
   function goToPage(nextPage: number) {
     setPage(nextPage);
     boardRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  // 검색·필터 결과 안에서 이동한다. 기간 밖이거나 입력 중인 날짜는 무시한다.
+  function jumpToDate(date: string) {
+    const nextPage = pageForDate(newestFirstTimes, date, pageSize);
+    if (nextPage !== null) goToPage(nextPage);
   }
 
   const showPagination = filteredGroups.length > pageSize;
@@ -290,7 +302,13 @@ export function PostBoard({
           currentPage={currentPage}
           totalPages={totalPages}
           onPageChange={goToPage}
-        />
+        >
+          <DateJump
+            oldestDate={toDateInputValue(newestFirstTimes[newestFirstTimes.length - 1])}
+            newestDate={toDateInputValue(newestFirstTimes[0])}
+            onJump={jumpToDate}
+          />
+        </Pagination>
       )}
       {loading && <State>불러오는 중…</State>}
       {hasLoadError && <State>{loadErrorMessage}</State>}
