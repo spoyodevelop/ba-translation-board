@@ -258,8 +258,8 @@ export function PostBoard({
         <button type="submit">검색</button>
       </SearchForm>
       {matchComicTitle && (
-        <KindFilter>
-          <KindToggle
+        <ComicFilterBar>
+          <ComicToggle
             type="button"
             aria-pressed={comicsOnly}
             onClick={() => {
@@ -268,9 +268,9 @@ export function PostBoard({
             }}
           >
             만화만 보기
-          </KindToggle>
-          <KindHint>제목 기준이라 빠지는 만화가 있을 수 있어요.</KindHint>
-        </KindFilter>
+          </ComicToggle>
+          <ComicHint>제목 기준이라 빠지는 만화가 있을 수 있어요.</ComicHint>
+        </ComicFilterBar>
       )}
       {showsOriginalArtists && (
         <ArtistFilterBar
@@ -464,7 +464,7 @@ const BoardHeading = styled.div`
 `;
 
 // 좁은 화면에서도 안내가 버튼 아래로 떨어지지 않고 버튼 옆에서 줄바꿈되게 한다.
-const KindFilter = styled.div`
+const ComicFilterBar = styled.div`
   display: flex;
   align-items: center;
   gap: 12px;
@@ -472,7 +472,7 @@ const KindFilter = styled.div`
   border-bottom: 1px solid ${colors.border};
 `;
 
-const KindToggle = styled.button`
+const ComicToggle = styled.button`
   flex: none;
   padding: 6px 13px;
   border: 1px solid ${colors.border};
@@ -500,7 +500,7 @@ const KindToggle = styled.button`
   }
 `;
 
-const KindHint = styled.span`
+const ComicHint = styled.span`
   min-width: 0;
   color: ${colors.textMuted};
   font-size: 12px;
