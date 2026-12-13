@@ -7,7 +7,6 @@ type Props = {
   currentPage: number;
   totalPages: number;
   bottom?: boolean;
-  // 어느 버튼으로 옮겼는지도 함께 알린다.
   onPageChange: (page: number, move: PageMove) => void;
   // 페이지 이동 줄에 함께 둘 조작(날짜로 이동 등)이다.
   children?: ReactNode;

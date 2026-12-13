@@ -30,8 +30,8 @@ import {
   trackBadgeFilter,
   trackFollowArtist,
   trackOpenPost,
-  trackReportIssue,
   trackPageChange,
+  trackReportIssue,
   trackSearch,
 } from "./analytics.ts";
 import type { IssueReason, ListState, OpenedPost } from "./analytics.ts";
