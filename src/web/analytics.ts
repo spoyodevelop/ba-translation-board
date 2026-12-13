@@ -36,6 +36,31 @@ export function openPostParams(event: OpenPostEvent) {
   };
 }
 
+// 글을 하나씩 넘겨 읽는지, 날짜·끝 페이지로 건너뛰는지를 본다.
+// 날짜로 이동은 고른 날짜를 보내지 않는다. 어느 페이지에서 어느 페이지로 갔는지만으로 건너뛴 거리를 본다.
+export type PageMove = "first" | "previous" | "next" | "last" | "date";
+
+export type PageChange = {
+  move: PageMove;
+  fromPage: number;
+  toPage: number;
+  totalPages: number;
+  filtered: boolean;
+};
+
+export type PageChangeEvent = PageChange & { board: Board };
+
+export function pageChangeParams(event: PageChangeEvent) {
+  return {
+    board: event.board,
+    page_move: event.move,
+    from_page: event.fromPage,
+    page: event.toPage,
+    total_pages: event.totalPages,
+    filtered: event.filtered,
+  };
+}
+
 // 추천컷은 목록에서 고른 값만 보낸다. 직접 입력한 숫자는 "custom"으로 묶는다.
 export type SearchEvent = {
   board: Board;
@@ -123,6 +148,10 @@ function send(name: string, params: Record<string, string | number | boolean>) {
 
 export function trackOpenPost(event: OpenPostEvent) {
   send("open_post", openPostParams(event));
+}
+
+export function trackPageChange(event: PageChangeEvent) {
+  send("change_page", pageChangeParams(event));
 }
 
 export function trackSearch(event: SearchEvent) {

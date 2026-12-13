@@ -28,6 +28,7 @@ import {
   badgeFilterParams,
   followArtistParams,
   openPostParams,
+  pageChangeParams,
   reportIssueParams,
   searchParams,
 } from "../src/web/analytics.ts";
@@ -374,6 +375,27 @@ test("analytics events carry usage only, never what a person read or searched fo
   assert.deepEqual(
     searchParams({ board: "translation", hasQuery: false, minRecommend: "custom" }),
     { board: "translation", has_query: false, min_recommend: "custom" },
+  );
+});
+
+test("page changes send how and how far a person moved, never the date they picked", () => {
+  assert.deepEqual(
+    pageChangeParams({
+      board: "translation",
+      move: "date",
+      fromPage: 1,
+      toPage: 42,
+      totalPages: 177,
+      filtered: false,
+    }),
+    {
+      board: "translation",
+      page_move: "date",
+      from_page: 1,
+      page: 42,
+      total_pages: 177,
+      filtered: false,
+    },
   );
 });
 
