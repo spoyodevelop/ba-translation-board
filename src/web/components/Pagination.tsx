@@ -1,12 +1,13 @@
 import styled from "@emotion/styled";
 import type { ReactNode } from "react";
+import type { PageMove } from "../analytics.ts";
 import { colors } from "../theme";
 
 type Props = {
   currentPage: number;
   totalPages: number;
   bottom?: boolean;
-  onPageChange: (page: number) => void;
+  onPageChange: (page: number, move: PageMove) => void;
   // 페이지 이동 줄에 함께 둘 조작(날짜로 이동 등)이다.
   children?: ReactNode;
 };
@@ -35,13 +36,13 @@ export function Pagination({
         label="첫 페이지"
         path={chevronPaths.first}
         disabled={isFirstPage}
-        onClick={() => onPageChange(1)}
+        onClick={() => onPageChange(1, "first")}
       />
       <PageButton
         label="이전 페이지"
         path={chevronPaths.previous}
         disabled={isFirstPage}
-        onClick={() => onPageChange(currentPage - 1)}
+        onClick={() => onPageChange(currentPage - 1, "previous")}
       />
       <PageStatus aria-live="polite">
         {currentPage} / {totalPages} 페이지
@@ -50,13 +51,13 @@ export function Pagination({
         label="다음 페이지"
         path={chevronPaths.next}
         disabled={isLastPage}
-        onClick={() => onPageChange(currentPage + 1)}
+        onClick={() => onPageChange(currentPage + 1, "next")}
       />
       <PageButton
         label="마지막 페이지"
         path={chevronPaths.last}
         disabled={isLastPage}
-        onClick={() => onPageChange(totalPages)}
+        onClick={() => onPageChange(totalPages, "last")}
       />
       {children}
     </Navigation>

@@ -30,6 +30,7 @@ import {
   trackBadgeFilter,
   trackFollowArtist,
   trackOpenPost,
+  trackPageChange,
   trackReportIssue,
   trackSearch,
 } from "./analytics.ts";
@@ -163,6 +164,7 @@ function BoardView({
         followedArtists={personal.followedArtists}
         visitedPostIds={personal.visits}
         onOpenPost={openPost}
+        onChangePage={(change) => trackPageChange({ ...change, board: tab.board })}
         onSearch={(search) => trackSearch({ ...search, board: tab.board })}
         onFilterArtist={(event) =>
           trackArtistFilter({ ...event, board: tab.board })

@@ -6,6 +6,8 @@ import type {
   ArtistFilterEvent,
   BadgeFilterEvent,
   OpenedPost,
+  PageChange,
+  PageMove,
   SearchEvent,
 } from "../analytics.ts";
 import { useArtistFilter } from "../hooks/useArtistFilter.ts";
@@ -31,6 +33,7 @@ type Props = {
   followedArtists: FollowedArtist[];
   visitedPostIds: Set<string>;
   onOpenPost: (opened: OpenedPost) => void;
+  onChangePage: (change: PageChange) => void;
   onSearch: (search: Omit<SearchEvent, "board">) => void;
   onFilterArtist: (event: Omit<ArtistFilterEvent, "board">) => void;
   onFilterBadge: (event: Omit<BadgeFilterEvent, "board">) => void;
@@ -52,6 +55,7 @@ export function PostBoard({
   followedArtists,
   visitedPostIds,
   onOpenPost,
+  onChangePage,
   onSearch,
   onFilterArtist,
   onFilterBadge,
@@ -176,15 +180,22 @@ export function PostBoard({
     else selectBadge(badge);
   }
 
-  function goToPage(nextPage: number) {
+  function goToPage(nextPage: number, move: PageMove) {
     setPage(nextPage);
     boardRef.current?.scrollIntoView({ block: "start" });
+    onChangePage({
+      move,
+      fromPage: currentPage,
+      toPage: nextPage,
+      totalPages,
+      filtered: hasFilters,
+    });
   }
 
   // 검색·필터 결과 안에서 이동한다. 기간 밖이거나 입력 중인 날짜는 무시한다.
   function jumpToDate(date: string) {
     const nextPage = pageForDate(newestFirstTimes, date, pageSize);
-    if (nextPage !== null) goToPage(nextPage);
+    if (nextPage !== null) goToPage(nextPage, "date");
   }
 
   const showPagination = filteredGroups.length > pageSize;
