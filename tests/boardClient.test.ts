@@ -21,7 +21,11 @@ import {
   artistFilterFromSearch,
   boardFromSearch,
   searchForArtistFilter,
+  isPromoTabFromSearch,
+  promoFromSearch,
   searchForBoard,
+  searchForPromo,
+  searchForTab,
 } from "../src/web/boardAddress.ts";
 import {
   artistFilterParams,
@@ -282,6 +286,15 @@ test("the tab lives in the address and the translation tab keeps the old address
   assert.equal(searchForBoard("", "creative"), "?tab=creative");
   assert.equal(searchForBoard("?tab=creative", "translation"), "");
   assert.equal(searchForBoard("?utm=1", "creative"), "?utm=1&tab=creative");
+});
+
+test("the promo tab can point at one promo and leaving it clears the pointer", () => {
+  const search = searchForPromo("dc-1");
+  assert.equal(isPromoTabFromSearch(search), true);
+  assert.equal(promoFromSearch(search), "dc-1");
+  assert.equal(searchForTab(search, "creative"), "?tab=creative");
+  assert.equal(searchForTab(search, "translation"), "");
+  assert.equal(searchForTab("?tab=creative", "promo"), "?tab=promo");
 });
 
 test("the artist filter lives in the address and switching tabs clears it", () => {

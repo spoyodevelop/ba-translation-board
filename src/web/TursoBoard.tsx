@@ -7,15 +7,20 @@ import { useBoardTab } from "./hooks/useBoardTab";
 import {
   artistFilterFromSearch,
   badgeFromSearch,
+  isPromoTabFromSearch,
   isRecapFromSearch,
   searchForBoard,
   searchForBoardFromRecap,
   searchForRecap,
+  searchForTab,
 } from "./boardAddress.ts";
 import { navigateSearch, useAddressSearch } from "./hooks/useAddressSearch.ts";
 import { Recap2026Page } from "./recap/Recap2026Page.tsx";
 import { IssueReportButton } from "./components/IssueReportButton";
 import { PostBoard } from "./components/PostBoard";
+import { PromoPage } from "./components/PromoPage";
+import { Shell } from "./components/Shell";
+import { promoEnabled } from "./promoFeature.ts";
 import { createBadgeCatalog } from "./badges.ts";
 import { isComicTitle } from "./comicTitles.ts";
 import { characterAliases, characters } from "../characters/characterList.ts";
@@ -24,6 +29,7 @@ import { createBadgeMatcher } from "../characters/matchBadges.ts";
 import { titleWords } from "../characters/titleWords.ts";
 import { useTursoBoard } from "./hooks/useTursoBoard";
 import { usePersonalState } from "./hooks/usePersonalState";
+import { usePromos } from "./hooks/usePromos.ts";
 import { mergePostGroups } from "../grouping/postGroups.ts";
 import {
   trackArtistFilter,
@@ -51,6 +57,11 @@ const badgeCatalog = createBadgeCatalog({
   characters,
   clubs,
 });
+
+function openRecap() {
+  navigateSearch(() => searchForRecap());
+  window.scrollTo({ top: 0 });
+}
 
 export function TursoBoard() {
   const search = useAddressSearch();
@@ -85,6 +96,16 @@ export function TursoBoard() {
     );
   }
 
+  if (promoEnabled && isPromoTabFromSearch(search)) {
+    return (
+      <PromoPage
+        search={search}
+        onSelectTab={(tab) => navigateSearch((current) => searchForTab(current, tab))}
+        onOpenRecap={openRecap}
+      />
+    );
+  }
+
   return <BoardView search={search} personal={personal} />;
 }
 
@@ -98,6 +119,7 @@ function BoardView({
   const tab = useBoardTab();
   const boardConfig = boardConfigs[tab.board];
   const board = useTursoBoard(boardConfig.board);
+  const { findPromo } = usePromos(promoEnabled && boardConfig.board === "creative");
   useEffect(() => {
     document.title = `블루아카이브 ${boardConfig.label} 모아보기 | 블루아카이브 ${boardConfig.label} 탭`;
   }, [boardConfig.label]);
@@ -139,13 +161,11 @@ function BoardView({
   return (
     <Shell>
       <AppHeader
-        board={boardConfig}
-        onOpenRecap={() => {
-          navigateSearch(() => searchForRecap());
-          window.scrollTo({ top: 0 });
-        }}
+        eyebrow={boardConfig.eyebrow}
+        title={`블루아카이브 ${boardConfig.label} 탭 모아보기`}
+        onOpenRecap={openRecap}
       />
-      <BoardTabs board={tab.board} onSelect={tab.selectBoard} />
+      <BoardTabs selected={tab.board} onSelect={tab.selectTab} />
       <SourceLinks board={boardConfig} />
       <BoardInfo>
         <p>글은 작성일 기준으로 최근 {postRetentionMonths}개월간 보관해요.</p>
@@ -161,6 +181,7 @@ function BoardView({
         posts={posts}
         artists={board.snapshot.artists}
         badgeCatalog={badgeCatalog}
+        findPromo={findPromo}
         followedArtists={personal.followedArtists}
         visitedPostIds={personal.visits}
         onOpenPost={openPost}
@@ -194,15 +215,6 @@ function BoardView({
     </Shell>
   );
 }
-const Shell = styled.main`
-  width: min(100%, 860px);
-  margin: 0 auto;
-  padding: 72px 24px;
-  @media (max-width: 560px) {
-    /* 아래쪽은 화면 구석에 떠 있는 '불편한 점이 있나요?' 버튼이 마지막 줄을 가리지 않을 만큼 둔다. */
-    padding: 42px 14px 88px;
-  }
-`;
 const BoardInfo = styled.div`
   margin: -12px 0 20px;
   color: ${colors.textMuted};

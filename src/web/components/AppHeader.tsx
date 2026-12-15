@@ -2,22 +2,23 @@ import styled from "@emotion/styled";
 import { useState } from "react";
 import { colors } from "../theme";
 import { feedbackFormUrl, takedownFormUrl } from "../config.ts";
-import type { BoardConfig } from "../../shared/boards.ts";
 import { PatchNotesDialog } from "./PatchNotesDialog";
 
 export function AppHeader({
-  board,
+  eyebrow,
+  title,
   onOpenRecap,
 }: {
-  board: BoardConfig;
+  eyebrow: string;
+  title: string;
   onOpenRecap: () => void;
 }) {
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
 
   return (
     <header>
-      <Eyebrow>{board.eyebrow}</Eyebrow>
-      <Title>블루아카이브 {board.label} 탭 모아보기</Title>
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <Title>{title}</Title>
       <HeaderActions>
         <RecapButton type="button" onClick={onOpenRecap}>
           ✦ 2026 연말 결산 보기

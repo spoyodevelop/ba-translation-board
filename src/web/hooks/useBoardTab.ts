@@ -1,11 +1,11 @@
-import { boardFromSearch, searchForBoard } from "../boardAddress.ts";
-import type { Board } from "../../shared/boards.ts";
+import { boardFromSearch, searchForTab } from "../boardAddress.ts";
+import type { TabId } from "../boardAddress.ts";
 import { navigateSearch, useAddressSearch } from "./useAddressSearch.ts";
 
 export function useBoardTab() {
   const board = boardFromSearch(useAddressSearch());
-  function selectBoard(next: Board) {
-    navigateSearch((search) => searchForBoard(search, next));
+  function selectTab(next: TabId) {
+    navigateSearch((search) => searchForTab(search, next));
   }
-  return { board, selectBoard };
+  return { board, selectTab };
 }

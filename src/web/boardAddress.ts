@@ -5,6 +5,8 @@ import type { Board } from "../shared/boards.ts";
 import type { Badge, BadgeCatalog, BadgeKind } from "./badges.ts";
 
 const tabParam = "tab";
+const promoTabValue = "promo";
+const promoParam = "promo";
 const artistParam = "artist";
 const badgeParam = "badge";
 const viewParam = "view";
@@ -15,6 +17,9 @@ const defaultBoard = legacyBoard;
 const followedArtistsValue = "followed";
 // 이름을 바꾸기 전에 공유된 group: 링크.
 const legacyBadgeKinds: Record<string, BadgeKind> = { group: "club" };
+
+// 홍보는 글 목록이 아니라 카드 화면이라 Board에 넣지 않고 탭으로만 둔다.
+export type TabId = Board | typeof promoTabValue;
 
 export type ArtistFilter =
   | { kind: "artist"; key: string }
@@ -38,9 +43,30 @@ export function searchForBoard(search: string, board: Board): string {
   return withParams(search, (params) => {
     // 작가는 탭마다 다르므로 탭을 바꾸면 작가 필터를 지운다. 캐릭터 뱃지는 탭과 상관없어 남긴다.
     params.delete(artistParam);
+    params.delete(promoParam);
     if (board === defaultBoard) params.delete(tabParam);
     else params.set(tabParam, board);
   });
+}
+
+export function isPromoTabFromSearch(search: string): boolean {
+  return new URLSearchParams(search).get(tabParam) === promoTabValue;
+}
+
+// 창작 글에서 넘어오면 그 작가의 홍보를 가리킨다.
+export function promoFromSearch(search: string): string | null {
+  return new URLSearchParams(search).get(promoParam);
+}
+
+export function searchForPromo(promoId?: string): string {
+  const params = new URLSearchParams({ [tabParam]: promoTabValue });
+  if (promoId) params.set(promoParam, promoId);
+  return `?${params}`;
+}
+
+export function searchForTab(search: string, tab: TabId): string {
+  if (tab === promoTabValue) return searchForPromo();
+  return searchForBoard(search, tab);
 }
 
 export function artistFilterFromSearch(search: string): ArtistFilter | null {
