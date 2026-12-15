@@ -17,14 +17,14 @@ const promo = (id: string, extra: Partial<Promo>): Promo => ({
 const summary = (promos: Promo[]) =>
   promoViews(promos, now).map((view) => [view.id, view.promos.map((item) => item.id)]);
 
-test("통판은 마감이 가까운 순서로 보여 주고 끝난 통판은 뺀다", () => {
+test("통판은 마감과 상관없이 받은 순서 그대로 보여 주고 끝난 통판은 뺀다", () => {
   const views = summary([
     promo("모름", { mailOrder: { formUrl: "", deadline: null } }),
     promo("나중", { mailOrder: { formUrl: "", deadline: "2027-01-14" } }),
     promo("먼저", { mailOrder: { formUrl: "", deadline: "2026-12-29" } }),
     promo("마감", { mailOrder: { formUrl: "", deadline: "2026-12-27" } }),
   ]);
-  assert.deepEqual(views[1], ["mail-order", ["먼저", "나중", "모름"]]);
+  assert.deepEqual(views[1], ["mail-order", ["모름", "나중", "먼저"]]);
 });
 
 test("다가오는 행사만 부스 번호 순서로 묶고 빈 보기는 만들지 않는다", () => {

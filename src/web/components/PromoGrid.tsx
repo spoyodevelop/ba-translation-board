@@ -48,7 +48,7 @@ export function PromoGrid({
             <Links>
               {promo.mailOrder && isMailOrderOpen(promo.mailOrder, Date.now()) && (
                 <a href={promo.mailOrder.formUrl} target="_blank" rel="noopener noreferrer">
-                  <b>통판폼 ↗</b>
+                  <b>위치폼 ↗</b>
                 </a>
               )}
               {promo.links.map((link) => (
