@@ -2,7 +2,7 @@ import type { NewPromo, StoredPromo } from "../database/promos.ts";
 import type { ListedPost } from "../shared/post.ts";
 import { siteAddresses, sources } from "../shared/sites.ts";
 import { groupPromoCards } from "../promo/promoCards.ts";
-import { promoExpiresAt } from "../promo/lifetime.ts";
+import { isPromoShown, promoExpiresAt } from "../promo/lifetime.ts";
 import { promoListing } from "../promo/promoBoard.ts";
 import { readPromoFacts } from "../promo/readPromo.ts";
 import { hasKnownAuthor } from "../promo/selectPromos.ts";
@@ -59,17 +59,20 @@ function createRun(context: BoardJobContext, images: PromoImageStore) {
   const { signal, now } = context;
   const { promos, state } = context.repositories;
   const download = createImageDownloader(context.request);
-  // 방금 읽은 본문의 이미지 주소다. 아카 이미지 주소는 곧 만료되어 DB에 두지 않는다.
-  const imageUrls = new Map<string, string | null>();
+  // 이번에 새로 모은 글의 이미지 주소다. 올릴 때 본문을 다시 읽지 않게 한다.
+  // 아카 이미지 주소는 곧 만료되어 DB에 두지 않는다.
+  const newImageUrls = new Map<string, string>();
 
-  async function readBody(post: ListedPost): Promise<string> {
+  async function readArticle(
+    post: ListedPost,
+  ): Promise<{ html: string; imageUrl: string | null }> {
     if ((await state.nextRequestAt("sources")) > now())
       throw new StopStepError("본문 요청 대기 중입니다.");
     await context.sleep(requestPauseMs);
     try {
       const html = await context.fetchBody(post);
-      imageUrls.set(post.id, extractBodyImage(html, siteAddresses[post.source].origin) ?? null);
-      return html;
+      const imageUrl = extractBodyImage(html, siteAddresses[post.source].origin) ?? null;
+      return { html, imageUrl };
     } catch (error) {
       signal.throwIfAborted();
       const { body } = siteAdapters[post.source];
@@ -129,22 +132,23 @@ function createRun(context: BoardJobContext, images: PromoImageStore) {
       .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
       .slice(0, postsPerRun);
     return forEachPost(fresh, async (post) => {
-      const facts = readPromoFacts(post, await readBody(post));
+      const { html, imageUrl } = await readArticle(post);
+      const facts = readPromoFacts(post, html);
       const promo: NewPromo = {
         ...post,
         ...facts,
         expiresAt: promoExpiresAt(post.publishedAt, facts.mailOrder),
-        hasImage: imageUrls.get(post.id) !== null,
+        hasImage: imageUrl !== null,
       };
       await promos.add(promo);
+      if (imageUrl !== null) newImageUrls.set(post.id, imageUrl);
     });
   }
 
-  const isShown = (promo: StoredPromo) => !promo.hidden && promo.expiresAt > now();
-
   // 카드마다 이미지는 한 장만 쓴다. 이미 올린 글이 있으면 그 이미지를 계속 쓴다.
   function chooseImagePosts(stored: StoredPromo[]): StoredPromo[] {
-    return groupPromoCards(stored.filter(isShown)).flatMap((card) => {
+    const shown = stored.filter((promo) => isPromoShown(promo, now()));
+    return groupPromoCards(shown).flatMap((card) => {
       const canUpload = ({ image }: StoredPromo) =>
         image.status === "uploading" ||
         (image.status === "pending" && image.attempts < maxImageAttempts);
@@ -172,9 +176,8 @@ function createRun(context: BoardJobContext, images: PromoImageStore) {
       .filter((promo) => promo.image.status !== "stored")
       .slice(0, postsPerRun);
     return forEachPost(waiting, async (promo) => {
-      if (!imageUrls.has(promo.id)) await readBody(promo);
+      const imageUrl = newImageUrls.get(promo.id) ?? (await readArticle(promo)).imageUrl;
       await promos.countImageAttempt(promo.id);
-      const imageUrl = imageUrls.get(promo.id);
       if (!imageUrl) throw new Error("본문에서 이미지를 찾지 못했습니다.");
       const thumbnail = await createPromoThumbnail(await downloadImage(imageUrl));
       await promos.markImageUploading(promo.id);

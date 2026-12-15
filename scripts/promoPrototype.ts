@@ -10,7 +10,8 @@ import { readPromoFacts } from "../src/promo/readPromo.ts";
 import { createPromoThumbnail } from "../src/promo/thumbnail.ts";
 import type { BoardSnapshot } from "../src/database/boardSnapshot.ts";
 import { createPromoAuthorResolver } from "../src/promo/promoAuthors.ts";
-import { mergeSameForm } from "../src/promo/promoViews.ts";
+import { createPromos } from "../src/promo/promoCards.ts";
+import type { PromoPost } from "../src/promo/promoCards.ts";
 import { selectPromos } from "../src/promo/selectPromos.ts";
 import type { Promo } from "../src/promo/types.ts";
 import type { ListedPost } from "../src/shared/post.ts";
@@ -84,37 +85,28 @@ for (const source of sources) {
 
 const { posts, automaticEdges } = JSON.parse(await readFile(boardFile, "utf8")) as BoardSnapshot;
 const authorKeysOf = createPromoAuthorResolver(posts, automaticEdges);
-const collected: Promo[] = [];
+const collected: PromoPost[] = [];
 const live = listed.filter((post) => promoExpiresAt(post.publishedAt, null) > Date.now());
-for (const group of selectPromos(live).slice(0, promoLimit)) {
+for (const [first, ...others] of selectPromos(live).slice(0, promoLimit)) {
   let body = "";
   let imageUrl: string | null = null;
   try {
-    body = await readBody(group[0]);
-    imageUrl = await createThumbnail(group[0], body);
+    body = await readBody(first);
+    imageUrl = await createThumbnail(first, body);
   } catch (error) {
     // 차단 신호를 받으면 남은 글도 요청하지 않고 멈춘다.
     if (isBlocked(error)) throw error;
-    console.warn(`${group[0].id} 본문·썸네일 실패: ${error instanceof Error ? error.message : error}`);
+    console.warn(`${first.id} 본문·썸네일 실패: ${error instanceof Error ? error.message : error}`);
   }
-  const { id, title, publishedAt } = group[0];
-  const links = group.map((post) => ({
-    source: post.source,
-    author: post.author!,
-    title: post.title,
-    url: post.url,
-  }));
-  collected.push({
-    id,
-    title,
-    publishedAt,
-    links,
-    authorKeys: authorKeysOf(links),
-    imageUrl,
-    ...readPromoFacts(group[0], body),
-  });
+  collected.push({ ...first, ...readPromoFacts(first, body), imageUrl });
+  // 요청을 아끼려고 함께 묶인 글의 본문은 읽지 않는다.
+  for (const other of others)
+    collected.push({ ...other, event: null, mailOrder: null, imageUrl: null });
 }
-const promos = mergeSameForm(collected);
+const promos: Promo[] = createPromos(collected).map((promo) => ({
+  ...promo,
+  authorKeys: authorKeysOf(promo.links),
+}));
 await writeFile(promosFile, JSON.stringify(promos, null, 2));
 
 console.log(

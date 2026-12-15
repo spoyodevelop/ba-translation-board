@@ -1,10 +1,9 @@
 import { daysUntilEvent, upcomingEvents } from "./events.ts";
-import type { DoujinEvent } from "./events.ts";
 import { isMailOrderOpen } from "./mailOrder.ts";
 import type { Promo } from "./types.ts";
 
 // 홍보 탭에서 고를 수 있는 보기다. 고를 것이 없는 보기는 만들지 않는다.
-export type PromoView = { id: string; label: string; promos: Promo[]; event: DoujinEvent | null };
+export type PromoView = { id: string; label: string; promos: Promo[] };
 
 const hasOpenMailOrder = (now: number) => (promo: Promo) =>
   promo.mailOrder !== null && isMailOrderOpen(promo.mailOrder, now);
@@ -14,27 +13,6 @@ function byDeadline(a: Promo, b: Promo): number {
   const first = a.mailOrder?.deadline ?? "9999";
   const second = b.mailOrder?.deadline ?? "9999";
   return first.localeCompare(second);
-}
-
-// 아카와 디시에 제목을 다르게 올린 홍보도 판매 폼이 같으면 하나로 합친다. 먼저 나온 최근 글을 대표로 남긴다.
-export function mergeSameForm(promos: Promo[]): Promo[] {
-  const merged = new Map<string, Promo>();
-  for (const promo of promos) {
-    const key = promo.mailOrder?.formUrl ?? promo.id;
-    const found = merged.get(key);
-    if (!found) {
-      merged.set(key, promo);
-      continue;
-    }
-    merged.set(key, {
-      ...found,
-      links: [...found.links, ...promo.links],
-      authorKeys: [...new Set([...found.authorKeys, ...promo.authorKeys])],
-      imageUrl: found.imageUrl ?? promo.imageUrl,
-      event: found.event ?? promo.event,
-    });
-  }
-  return [...merged.values()];
 }
 
 // 한 작가의 글이 이어지면 같은 홍보가 줄마다 되풀이되므로, 한 페이지에서는 맨 위 글에만 붙인다.
@@ -62,14 +40,13 @@ export function promoViews(promos: Promo[], now: number): PromoView[] {
       id: event.id,
       label: `${event.name} 부스`,
       promos: promos.filter((promo) => promo.event?.eventId === event.id).sort(byBooth),
-      event,
     }));
   const views: PromoView[] = [
-    { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenMailOrder(now)).sort(byDeadline), event: null },
+    { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenMailOrder(now)).sort(byDeadline) },
     ...eventViews,
   ];
   return [
-    { id: "all", label: "전체", promos, event: null },
+    { id: "all", label: "전체", promos },
     ...views.filter((view) => view.promos.length > 0),
   ];
 }

@@ -10,3 +10,7 @@ export function promoExpiresAt(publishedAt: string, mailOrder: MailOrder | null)
   const deadlineEnd = Date.parse(`${mailOrder.deadline}T00:00:00+09:00`) + 24 * 60 * 60_000;
   return Math.max(lifetimeEnd, deadlineEnd);
 }
+
+export function isPromoShown(promo: { hidden: boolean; expiresAt: number }, now: number): boolean {
+  return !promo.hidden && promo.expiresAt > now;
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { promoExpiresAt } from "../src/promo/lifetime.ts";
-import { groupPromoCards } from "../src/promo/promoCards.ts";
+import { createPromos, groupPromoCards } from "../src/promo/promoCards.ts";
 import { selectPromos } from "../src/promo/selectPromos.ts";
 import type { ListedPost, Source } from "../src/shared/post.ts";
 
@@ -72,4 +72,16 @@ test("제목이 달라도 판매 폼이 같은 글은 한 카드로 묶는다", 
     withForm(post("dc", 3, "작가C", "다른 홍보", 9), null),
   ]);
   assert.deepEqual(ids(cards), [["dc-3"], ["dc-2", "arca-1"]]);
+});
+
+test("카드는 최근 글이 대표하고 없는 정보는 함께 묶인 글에서 채운다", () => {
+  const mailOrder = { formUrl: "form-1", deadline: null };
+  const event = { eventId: "comicworld-341", booth: "AA01" };
+  const [card, ...rest] = createPromos([
+    { ...post("arca", 1, "작가A", "예시 회지 통판", 0), mailOrder, event, imageUrl: "/a.webp" },
+    { ...post("dc", 2, "작가B", "새 굿즈 나왔어요", 5), mailOrder, event: null, imageUrl: null },
+  ]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([card.id, card.imageUrl, card.event], ["dc-2", "/a.webp", event]);
+  assert.deepEqual(card.links.map((link) => link.source), ["dc", "arca"]);
 });

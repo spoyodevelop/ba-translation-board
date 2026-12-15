@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeSameForm, promosShownOnce, promoViews } from "../src/promo/promoViews.ts";
+import { promosShownOnce, promoViews } from "../src/promo/promoViews.ts";
 import type { Promo } from "../src/promo/types.ts";
 
 const now = Date.parse("2026-12-28T12:00:00+09:00");
@@ -37,19 +37,6 @@ test("다가오는 행사만 부스 번호 순서로 묶고 빈 보기는 만들
     promo("지난 행사", at("comicworld-2026-12", "AG11")),
   ]);
   assert.deepEqual(views.slice(1), [["comicworld-341", ["B", "C", "번호 없음"]]]);
-});
-
-test("제목이 달라도 판매 폼이 같으면 하나로 합친다", () => {
-  const mailOrder = { formUrl: "https://witchform.com/payform/?uuid=SAME01", deadline: null };
-  const link = (source: "arca" | "dc") => ({ source, author: "작가", title: source, url: source });
-  const merged = mergeSameForm([
-    promo("dc", { mailOrder, links: [link("dc")] }),
-    promo("arca", { mailOrder, links: [link("arca")], imageUrl: "/a.webp" }),
-    promo("폼 없음", {}),
-  ]);
-  assert.deepEqual(merged.map((item) => item.id), ["dc", "폼 없음"]);
-  assert.deepEqual(merged[0].links.map((item) => item.source), ["dc", "arca"]);
-  assert.equal(merged[0].imageUrl, "/a.webp");
 });
 
 test("같은 홍보는 한 페이지에서 처음 나온 글에만 붙인다", () => {
