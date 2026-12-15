@@ -27,7 +27,11 @@ export type PromoPost = ListedPost & PromoFacts & { imageUrl: string | null };
 // 카드 하나를 화면에 보여 줄 홍보 한 건으로 만든다. 첫 글에 없는 정보는 함께 묶인 글에서 채운다.
 export function createPromos(posts: PromoPost[]): Promo[] {
   return groupPromoCards(posts).map((card) => {
-    const { id, title, publishedAt } = card[0];
+    const { id, title } = card[0];
+    // 카드는 가장 최근 글의 시각으로 늘어선다. 보여 주는 시각도 같아야 순서가 어긋나 보이지 않는다.
+    const [publishedAt] = card
+      .map((post) => post.publishedAt)
+      .sort((a, b) => Date.parse(b) - Date.parse(a));
     return {
       id,
       title,

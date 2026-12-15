@@ -8,13 +8,6 @@ export type PromoView = { id: string; label: string; promos: Promo[] };
 const hasOpenMailOrder = (now: number) => (promo: Promo) =>
   promo.mailOrder !== null && isMailOrderOpen(promo.mailOrder, now);
 
-// 마감이 가까운 순서다. 마감을 모르는 글은 올라온 순서 그대로 뒤에 둔다.
-function byDeadline(a: Promo, b: Promo): number {
-  const first = a.mailOrder?.deadline ?? "9999";
-  const second = b.mailOrder?.deadline ?? "9999";
-  return first.localeCompare(second);
-}
-
 // 한 작가의 글이 이어지면 같은 홍보가 줄마다 되풀이되므로, 한 페이지에서는 맨 위 글에만 붙인다.
 export function promosShownOnce(promos: (Promo | null)[]): (Promo | null)[] {
   const shown = new Set<string>();
@@ -42,7 +35,7 @@ export function promoViews(promos: Promo[], now: number): PromoView[] {
       promos: promos.filter((promo) => promo.event?.eventId === event.id).sort(byBooth),
     }));
   const views: PromoView[] = [
-    { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenMailOrder(now)).sort(byDeadline) },
+    { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenMailOrder(now)) },
     ...eventViews,
   ];
   return [

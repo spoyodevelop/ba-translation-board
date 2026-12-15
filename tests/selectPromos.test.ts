@@ -85,3 +85,19 @@ test("카드는 최근 글이 대표하고 없는 정보는 함께 묶인 글에
   assert.deepEqual([card.id, card.imageUrl, card.event], ["dc-2", "/a.webp", event]);
   assert.deepEqual(card.links.map((link) => link.source), ["dc", "arca"]);
 });
+
+test("양쪽에 올린 홍보는 나중에 올린 시각을 보여 줘서 카드가 시각 순서대로 놓인다", () => {
+  const facts = { event: null, mailOrder: null, imageUrl: null };
+  const cards = createPromos([
+    { ...post("dc", 1, "작가A", "[12서코/통판] 예시 굿즈 통판 홍보", 0), ...facts },
+    { ...post("arca", 2, "작가A", "[12서코/통판] 예시 굿즈 통판 홍보", 9), ...facts },
+    { ...post("dc", 3, "작가B", "예시 회지 소식", 5), ...facts },
+  ]);
+  assert.deepEqual(
+    cards.map((card) => [card.id, card.publishedAt]),
+    [
+      ["dc-1", "2026-12-15T00:09:00.000Z"],
+      ["dc-3", "2026-12-15T00:05:00.000Z"],
+    ],
+  );
+});
