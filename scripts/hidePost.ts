@@ -1,6 +1,6 @@
 // 내리기 요청 폼으로 받은 원문 주소로 글을 목록에서 내린다. 숨기기 전에 대상 글을 보여 주고 확인을 받는다.
 // --undo를 주면 되돌린다.
-// 홍보글이면 Blob의 썸네일은 worker가 다음 홍보 수집(1시간 간격) 때 지운다.
+// 홍보글이면 Blob의 썸네일은 worker가 다음 홍보 수집(45분 간격) 때 지운다.
 // 조회 API는 CDN에 최대 5분(만료 뒤 갱신 중에는 그보다 조금 더) 캐시되므로 바로 바뀌지 않을 수 있다.
 import { openTursoDatabaseFromEnv } from "../src/database/connection.ts";
 import { createHiddenPostRepository } from "../src/database/hiddenPosts.ts";

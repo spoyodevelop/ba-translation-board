@@ -17,9 +17,9 @@ import { createImageDownloader } from "./imageDownload.ts";
 import { LostJobLeaseError } from "./lease.ts";
 import type { PromoImageStore } from "./promoImages.ts";
 
-// 홍보는 하루 수십 건이라 자주 볼 필요가 없다.
-const collectionIntervalMs = 60 * 60_000;
-// 다른 수집이 오래 밀리지 않도록 한 번에 조금씩 받는다. 남은 글은 다음 시간에 이어 받는다.
+// 홍보는 하루 수십 건이라 자주 볼 필요가 없지만, 숨긴 글의 이미지도 이 간격으로 지우므로 너무 늦추지 않는다.
+const collectionIntervalMs = 45 * 60_000;
+// 다른 수집이 오래 밀리지 않도록 한 번에 조금씩 받는다. 남은 글은 다음 수집 때 이어 받는다.
 const postsPerRun = 20;
 const requestPauseMs = 1500;
 const maxImageAttempts = 3;
@@ -35,7 +35,7 @@ export function createPromoCollector(images: PromoImageStore) {
   let lastRunAt: number | null = null;
 
   return {
-    // 홍보 때문에 번역·창작 작업이 실패하거나 다시 돌지 않도록, 실패는 기록만 하고 다음 시간에 이어 간다.
+    // 홍보 때문에 번역·창작 작업이 실패하거나 다시 돌지 않도록, 실패는 기록만 하고 다음 수집 때 이어 간다.
     async collectIfDue(context: BoardJobContext): Promise<void> {
       const now = context.now();
       if (lastRunAt !== null && now - lastRunAt < collectionIntervalMs) return;

@@ -13,7 +13,8 @@ import { migrateTursoDatabase } from "../src/database/schema.ts";
 import type { WorkerEvent } from "../src/worker/log.ts";
 import { createWorkerRuntime } from "../src/worker/runtime.ts";
 
-const hour = 60 * 60_000;
+const minute = 60_000;
+const hour = 60 * minute;
 const start = Date.parse("2026-12-15T03:00:00Z");
 type Listed = { no: number; author: string; title: string; body?: string; at?: number };
 
@@ -109,7 +110,7 @@ async function withPromoWorker(
   }
 }
 
-test("새 홍보만 한 번 읽어 정보와 줄인 이미지를 남기고 1시간 안에는 다시 보지 않는다", async () => {
+test("새 홍보만 한 번 읽어 정보와 줄인 이미지를 남기고 45분 안에는 다시 보지 않는다", async () => {
   await withPromoWorker(async ({ dc, blob, requests, db, collectAt }) => {
     const form = "https://witchform.com/payform/?uuid=ABCDEFGHIJ";
     dc.push(
@@ -133,9 +134,9 @@ test("새 홍보만 한 번 읽어 정보와 줄인 이미지를 남기고 1시�
     const promoRequests = () =>
       requests.filter((url) => url.searchParams.get("search_head") !== "40").length;
     const first = promoRequests();
-    await collectAt(start + hour / 2);
+    await collectAt(start + 44 * minute);
     assert.equal(promoRequests(), first);
-    await collectAt(start + hour);
+    await collectAt(start + 45 * minute);
     // 이미 저장한 글은 목록(아카·디시) 말고는 다시 요청하지 않는다.
     assert.equal(promoRequests(), first + 2);
   });
