@@ -106,13 +106,15 @@ export type EventMention = { eventId: string; booth: string | null };
 // 한 부스가 나란히 쓰는 자리는 몇 칸뿐이다. 더 벌어진 숫자는 날짜나 수량으로 본다.
 const maxBoothSpan = 3;
 
-function findBooth(event: DoujinEvent, text: string): string | null {
-  const match = event.boothPattern?.exec(text);
-  if (!match) return null;
-  const [, row, first, last] = match;
+function boothName([, row, first, last]: RegExpMatchArray): string {
   const span = Number(last) - Number(first);
   const isRange = span > 0 && span <= maxBoothSpan;
   return isRange ? `${row}${first}~${last}` : `${row}${first}`;
+}
+
+function findBooth(event: DoujinEvent, title: string): string | null {
+  const match = event.boothPattern?.exec(title);
+  return match ? boothName(match) : null;
 }
 
 // 그냥 "서코"처럼 어느 행사인지 모르는 글은 짐작하지 않는다.
@@ -132,12 +134,19 @@ const boothContextLength = 40;
 
 // 본문에는 다음 행사 예고나 지난 행사 이야기도 섞인다. 행사 이름 바로 근처에 부스 번호가 있을 때만 참가로 본다.
 function findBoothMentions(text: string, publishedAt: string): EventMention[] {
-  return [...text.matchAll(/[A-Z]{2}[\s_-]?\d{2}/g)].flatMap(({ index }) => {
-    const nearby = text.slice(Math.max(0, index - boothContextLength), index + boothContextLength);
-    const event = findNamedEvent(nearby, publishedAt);
-    const booth = event && findBooth(event, nearby);
-    return booth ? [{ eventId: event.id, booth }] : [];
+  const found = doujinEvents.flatMap((event) => {
+    if (!event.boothPattern) return [];
+    return [...text.matchAll(new RegExp(event.boothPattern, "g"))].flatMap((match) => {
+      const nearby = text.slice(
+        Math.max(0, match.index - boothContextLength),
+        match.index + boothContextLength,
+      );
+      if (findNamedEvent(nearby, publishedAt) !== event) return [];
+      return [{ index: match.index, mention: { eventId: event.id, booth: boothName(match) } }];
+    });
   });
+  // 여러 행사가 나오면 글에서 먼저 말한 쪽을 앞에 둔다.
+  return found.sort((a, b) => a.index - b.index).map(({ mention }) => mention);
 }
 
 // 어느 행사인지는 제목을 먼저 믿고, 제목에 없는 부스 번호만 본문에서 채운다.

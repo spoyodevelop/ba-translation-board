@@ -20,7 +20,6 @@ import { IssueReportButton } from "./components/IssueReportButton";
 import { PostBoard } from "./components/PostBoard";
 import { PromoPage } from "./components/PromoPage";
 import { Shell } from "./components/Shell";
-import { promoEnabled } from "./promoFeature.ts";
 import { createBadgeCatalog } from "./badges.ts";
 import { isComicTitle } from "./comicTitles.ts";
 import { characterAliases, characters } from "../characters/characterList.ts";
@@ -29,7 +28,9 @@ import { createBadgeMatcher } from "../characters/matchBadges.ts";
 import { titleWords } from "../characters/titleWords.ts";
 import { useTursoBoard } from "./hooks/useTursoBoard";
 import { usePersonalState } from "./hooks/usePersonalState";
+import { useCanonicalSearch } from "./hooks/useCanonicalSearch.ts";
 import { usePromos } from "./hooks/usePromos.ts";
+import { createPromoFinder } from "../promo/promoAuthors.ts";
 import { mergePostGroups } from "../grouping/postGroups.ts";
 import {
   trackArtistFilter,
@@ -96,7 +97,7 @@ export function TursoBoard() {
     );
   }
 
-  if (promoEnabled && isPromoTabFromSearch(search)) {
+  if (isPromoTabFromSearch(search)) {
     return (
       <PromoPage
         search={search}
@@ -119,16 +120,15 @@ function BoardView({
   const tab = useBoardTab();
   const boardConfig = boardConfigs[tab.board];
   const board = useTursoBoard(boardConfig.board);
-  const { findPromo } = usePromos(promoEnabled && boardConfig.board === "creative");
+  const { promos } = usePromos(boardConfig.showsPromos);
+  const findPromo = useMemo(
+    () => createPromoFinder(promos, board.snapshot),
+    [promos, board.snapshot],
+  );
   useEffect(() => {
     document.title = `블루아카이브 ${boardConfig.label} 모아보기 | 블루아카이브 ${boardConfig.label} 탭`;
   }, [boardConfig.label]);
-  useEffect(() => {
-    // 탭마다 글이 달라 따로 색인하고, 작가·배지 필터는 같은 탭의 일부라 탭 주소 하나로 모은다.
-    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) return;
-    canonical.href = `${window.location.origin}/${searchForBoard("", tab.board)}`;
-  }, [tab.board]);
+  useCanonicalSearch(searchForBoard("", tab.board));
   const posts = useMemo(
     () => mergePostGroups(board.snapshot.posts, board.snapshot.automaticEdges),
     [board.snapshot],

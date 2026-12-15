@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createClient } from "@libsql/client/web";
 import { createBoardSnapshotReader } from "../database/boardSnapshot.ts";
 import type { BoardSnapshot } from "../database/boardSnapshot.ts";
 import { boardConfigs, legacyBoard } from "../shared/boards.ts";
 import type { Board } from "../shared/boards.ts";
+import { createReadOnlyDatabase } from "./readOnlyDatabase.ts";
 
 // board를 붙이기 전의 주소(/api/board)는 기존 board를 읽는다. 이미 열린 화면과 CDN 캐시를 위해 그대로 둔다.
 // CDN은 쿼리 문자열 전체를 캐시 키로 쓰므로, 덧붙인 파라미터나 다른 인코딩을 받아주면
@@ -61,27 +61,10 @@ export function createBoardApi(reader: {
 }
 
 export function createBoardApiFromEnv(env: NodeJS.ProcessEnv) {
-  let reader: ReturnType<typeof createBoardSnapshotReader> | undefined;
+  const database = createReadOnlyDatabase(env);
   return createBoardApi({
     async load(board) {
-      if (!reader) {
-        const url = env.TURSO_DATABASE_URL;
-        const authToken = env.TURSO_READ_TOKEN;
-        if (!url || !authToken)
-          throw new Error(
-            "TURSO_DATABASE_URL과 TURSO_READ_TOKEN을 설정하세요.",
-          );
-        if (!["libsql:", "https:"].includes(new URL(url).protocol))
-          throw new Error("원격 DB 주소가 필요합니다.");
-        const claims = JSON.parse(
-          Buffer.from(authToken.split(".")[1], "base64url").toString(),
-        ) as { a?: string };
-        // Catch accidental worker credentials; Turso verifies the signature and enforces permissions.
-        if (claims.a !== "ro")
-          throw new Error("조회 API에는 읽기 전용 토큰을 설정하세요.");
-        reader = createBoardSnapshotReader(createClient({ url, authToken }));
-      }
-      return reader.load(board);
+      return createBoardSnapshotReader(database()).load(board);
     },
   });
 }

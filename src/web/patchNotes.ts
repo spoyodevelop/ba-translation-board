@@ -9,6 +9,13 @@ export type PatchNote = {
 // 최신 항목을 맨 위에 추가한다.
 export const patchNotes: PatchNote[] = [
   {
+    date: "2026-12-16",
+    changes: [
+      "홍보 탭을 열었어요. 동인 작품의 통판과 다가오는 행사를 모아 볼 수 있어요.",
+      "창작 글에서 그 작가의 동인 작품 홍보로 바로 갈 수 있어요.",
+    ],
+  },
+  {
     date: "2026-12-10",
     changes: ["날짜를 고르면 그날 글이 있는 페이지로 바로 이동해요."],
     feedbackChanges: [
