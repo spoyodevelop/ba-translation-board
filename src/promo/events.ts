@@ -10,7 +10,15 @@ export type DoujinEvent = {
   url: string | null;
   // 글 제목에서 이 행사를 부르는 말이다. 해마다 되풀이되는 말이라 글 작성일과 함께 본다.
   titlePattern: RegExp;
+  // 줄 이름, 첫 번호, 이어지는 끝 번호를 찾는다. 행사마다 모양이 달라 실제 표기를 확인한 행사만 적고,
+  // 확인하지 못했으면 null로 둬서 틀린 번호로 헛걸음하지 않게 한다.
+  boothPattern: RegExp | null;
 };
+
+// "AA01~02", "AB_03", "AC 04,05", "AD06-07", "AE_08 AE_09"처럼 적는다. 2026년 7월·11월·12월 일산 행사 글에서 확인했다.
+// 번호 뒤의 "12서코", "12월", "12/13"은 끝 번호로 읽지 않는다.
+const ilsanComicworldBooth =
+  /(?:^|[^A-Za-z])([A-Z]{2})[\s_-]?(\d{2})(?!\d)(?:\s*[-~,.\s]\s*(?:\1[\s_-]?)?(\d{2})(?!\d|\s*(?:월|서코|일코|코|\/\s*\d)))?/;
 
 // 2026-12-16에 comicw.net, illustar.net에서 확인했다. 코미케는 언론 보도, 12월 서코 날짜는 참가자 글 기준이다.
 export const doujinEvents: DoujinEvent[] = [
@@ -22,6 +30,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "",
     url: null,
     titlePattern: /12\s*월?\s*(?:서코|서울\s*코믹월드)|서코\s*12|12코(?!스)|겨울\s*서코/,
+    boothPattern: ilsanComicworldBooth,
   },
   {
     id: "comiket-109",
@@ -31,6 +40,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "도쿄 빅사이트",
     url: null,
     titlePattern: /코미케|코믹\s*마켓|C109/i,
+    boothPattern: null,
   },
   {
     id: "comicworld-341",
@@ -40,6 +50,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "일산 킨텍스",
     url: "https://comicw.net/",
     titlePattern: /(?:^|\D)1\s*월?\s*(?:서코|일코|코일산|코믹월드|일산)|코믹월드\s*341/,
+    boothPattern: ilsanComicworldBooth,
   },
   {
     id: "illustar-fes-15",
@@ -49,6 +60,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "일산",
     url: "https://illustar.net/",
     titlePattern: /일페|일러스타/,
+    boothPattern: null,
   },
   {
     id: "comicworld-342",
@@ -58,6 +70,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "수원메쎄",
     url: "https://comicw.net/",
     titlePattern: /(?:^|\D)2\s*월?\s*(?:수코|코수원|수원)|수원\s*코믹월드|코믹월드\s*342/,
+    boothPattern: null,
   },
   {
     id: "comicworld-343",
@@ -67,6 +80,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "부산 벡스코",
     url: "https://comicw.net/",
     titlePattern: /(?:^|\D)2\s*월?\s*(?:부코|코부산|부산)|부산\s*코믹월드|코믹월드\s*343/,
+    boothPattern: null,
   },
   {
     id: "comicworld-344",
@@ -76,6 +90,7 @@ export const doujinEvents: DoujinEvent[] = [
     place: "일산 킨텍스",
     url: "https://comicw.net/",
     titlePattern: /(?:^|\D)3\s*월?\s*(?:서코|일코|코일산|코믹월드|일산)|코믹월드\s*344/,
+    boothPattern: ilsanComicworldBooth,
   },
 ];
 
@@ -88,36 +103,54 @@ const koreanDayNumber = (time: number) => Math.floor((time + 9 * 60 * 60_000) / 
 
 export type EventMention = { eventId: string; booth: string | null };
 
-// "AA01~02", "AB_03", "AC 04,05", "AD06 07"처럼 적은 부스 번호를 한 모양으로 맞춘다.
-function boothFromTitle(title: string): string | null {
-  const match = /(?:^|[^A-Za-z])([A-Z]{2})[\s_-]?(\d{2})(?:\s*[~,.\s]\s*(\d{2})(?!\d))?/.exec(title);
+// 한 부스가 나란히 쓰는 자리는 몇 칸뿐이다. 더 벌어진 숫자는 날짜나 수량으로 본다.
+const maxBoothSpan = 3;
+
+function findBooth(event: DoujinEvent, text: string): string | null {
+  const match = event.boothPattern?.exec(text);
   if (!match) return null;
   const [, row, first, last] = match;
-  return last ? `${row}${first}~${last}` : `${row}${first}`;
+  const span = Number(last) - Number(first);
+  const isRange = span > 0 && span <= maxBoothSpan;
+  return isRange ? `${row}${first}~${last}` : `${row}${first}`;
 }
 
-// 행사 이름이 제목에 있을 때만 잇는다. 그냥 "서코"처럼 어느 행사인지 모르는 글은 짐작하지 않는다.
-export function findEventMention(title: string, publishedAt: string): EventMention | null {
+// 그냥 "서코"처럼 어느 행사인지 모르는 글은 짐작하지 않는다.
+function findNamedEvent(text: string, publishedAt: string): DoujinEvent | null {
   const posted = koreanDayNumber(Date.parse(publishedAt));
-  const event = doujinEvents.find(
-    (candidate) =>
-      posted >= dayNumber(candidate.startDate) - noticePeriodDays &&
-      posted <= dayNumber(candidate.endDate) + aftermathDays &&
-      candidate.titlePattern.test(title),
+  return (
+    doujinEvents.find(
+      (event) =>
+        posted >= dayNumber(event.startDate) - noticePeriodDays &&
+        posted <= dayNumber(event.endDate) + aftermathDays &&
+        event.titlePattern.test(text),
+    ) ?? null
   );
-  return event ? { eventId: event.id, booth: boothFromTitle(title) } : null;
 }
 
 const boothContextLength = 40;
 
 // 본문에는 다음 행사 예고나 지난 행사 이야기도 섞인다. 행사 이름 바로 근처에 부스 번호가 있을 때만 참가로 본다.
-export function findBoothInBody(text: string, publishedAt: string): EventMention | null {
-  for (const { index } of text.matchAll(/[A-Z]{2}[\s_-]?\d{2}/g)) {
+function findBoothMentions(text: string, publishedAt: string): EventMention[] {
+  return [...text.matchAll(/[A-Z]{2}[\s_-]?\d{2}/g)].flatMap(({ index }) => {
     const nearby = text.slice(Math.max(0, index - boothContextLength), index + boothContextLength);
-    const mention = findEventMention(nearby, publishedAt);
-    if (mention?.booth) return mention;
-  }
-  return null;
+    const event = findNamedEvent(nearby, publishedAt);
+    const booth = event && findBooth(event, nearby);
+    return booth ? [{ eventId: event.id, booth }] : [];
+  });
+}
+
+// 어느 행사인지는 제목을 먼저 믿고, 제목에 없는 부스 번호만 본문에서 채운다.
+export function findEventMention(post: {
+  title: string;
+  text: string;
+  publishedAt: string;
+}): EventMention | null {
+  const inBody = findBoothMentions(post.text, post.publishedAt);
+  const event = findNamedEvent(post.title, post.publishedAt);
+  if (!event) return inBody[0] ?? null;
+  const sameEvent = inBody.find((mention) => mention.eventId === event.id);
+  return { eventId: event.id, booth: findBooth(event, post.title) ?? sameEvent?.booth ?? null };
 }
 
 export function findEvent(eventId: string): DoujinEvent | null {
