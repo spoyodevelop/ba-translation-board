@@ -5,7 +5,7 @@ const boardList = "'translation', 'creative'";
 
 // 지금 스키마 버전이다. 1~8의 단계별 변경은 git 이력에 있고, 운영 DB는 2026-11-18에 8이 되었다.
 // 새 DB는 아래 정의로 한 번에 만들고, 이후 변경은 이 숫자를 올리는 단계로 더한다.
-const currentSchemaVersion = 12;
+const currentSchemaVersion = 13;
 // 8보다 오래된 DB는 git 이력의 단계별 변경으로 먼저 올린다.
 const oldestUpgradableVersion = 8;
 
@@ -83,12 +83,38 @@ const titleDecisionIndexes = [
   "CREATE INDEX jev_title_decisions_expiry ON jev_title_decisions(evaluated_at)",
 ];
 
+// 작가가 직접 올린 동인 홍보글이다. 만료되면 이미지를 지운 뒤 행도 지우므로 표에는 보여 줄 글만 남고,
+// 조회가 거의 모든 행을 읽어 날짜 인덱스를 두지 않는다.
+// 이미지는 Blob에 있다. 올리기 전에 uploading으로 적어 두어, 올린 뒤 기록에 실패한 파일도 찾아 지운다.
+const promosTable = `CREATE TABLE promos (
+    post_id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('arca', 'dc')),
+    source_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    author TEXT NOT NULL,
+    -- 숨긴 작성자를 찾을 때만 쓰고 조회 API에는 내보내지 않는다.
+    author_id TEXT,
+    published_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    event_id TEXT,
+    event_booth TEXT,
+    order_form_url TEXT,
+    order_deadline TEXT,
+    image_status TEXT NOT NULL CHECK (image_status IN ('pending', 'uploading', 'stored', 'missing')),
+    image_attempts INTEGER NOT NULL DEFAULT 0 CHECK (image_attempts >= 0),
+    image_url TEXT,
+    CHECK (post_id = source || '-' || source_id),
+    CHECK ((image_status = 'stored') = (image_url IS NOT NULL))
+  )`;
+
 // 버전마다 그 버전으로 올리는 변경이다. 새 DB의 schema에도 같은 변경이 들어 있어야 한다.
 const upgrades: Record<number, string[]> = {
   9: [hiddenPostsTable],
   10: [hiddenAuthorsTable],
   11: archiveTables,
   12: titleDecisionIndexes,
+  13: [promosTable],
 };
 
 // 컬럼 순서는 단계별 변경을 거친 운영 DB와 같게 둔다. VALUES만 쓰는 INSERT가 이 순서에 기댄다.
@@ -265,6 +291,7 @@ const schema = [
   hiddenAuthorsTable,
   ...archiveTables,
   ...titleDecisionIndexes,
+  promosTable,
 ];
 
 export async function migrateTursoDatabase(client: Client): Promise<void> {

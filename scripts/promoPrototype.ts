@@ -3,18 +3,16 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { parse } from "node-html-parser";
-import sharp from "sharp";
 import { arcaAppUserAgent } from "../src/arca/constants.ts";
-import { findBoothInBody, findEventMention } from "../src/promo/events.ts";
-import { findMailOrder } from "../src/promo/mailOrder.ts";
+import { promoExpiresAt } from "../src/promo/lifetime.ts";
+import { promoListing } from "../src/promo/promoBoard.ts";
+import { readPromoFacts } from "../src/promo/readPromo.ts";
+import { createPromoThumbnail } from "../src/promo/thumbnail.ts";
 import type { BoardSnapshot } from "../src/database/boardSnapshot.ts";
 import { createPromoAuthorResolver } from "../src/promo/promoAuthors.ts";
 import { mergeSameForm } from "../src/promo/promoViews.ts";
 import { selectPromos } from "../src/promo/selectPromos.ts";
 import type { Promo } from "../src/promo/types.ts";
-import { boardConfigs } from "../src/shared/boards.ts";
-import type { BoardConfig } from "../src/shared/boards.ts";
 import type { ListedPost } from "../src/shared/post.ts";
 import { sources } from "../src/shared/sites.ts";
 import { extractBodyImage } from "../src/sources/extractSources.ts";
@@ -29,14 +27,6 @@ const requestPauseMs = 1500;
 const directory = new URL("../.data/promo-prototype/", import.meta.url);
 const boardFile = new URL("board.json", directory);
 const promosFile = new URL("promos.json", directory);
-
-const promoBoard: BoardConfig = {
-  ...boardConfigs.creative,
-  label: "홍보",
-  arcaCategory: "Comiket",
-  dcSearchHead: "150",
-  dcHeadLabel: "홍보",
-};
 
 let requestCount = 0;
 const nodeRequest = createNodeRequest();
@@ -68,13 +58,7 @@ async function createThumbnail(post: ListedPost, body: string): Promise<string |
   const imageUrl = extractBodyImage(body, post.url);
   if (!imageUrl) return null;
   const { bytes } = await download(imageUrl);
-  // 세로로 긴 메뉴판이 많아, 전체를 줄이는 대신 부스 이름이 있는 위쪽을 잘라 쓴다.
-  const thumbnail = await sharp(bytes)
-    .rotate()
-    .resize(320, 400, { fit: "cover", position: "top" })
-    .webp({ quality: 75 })
-    .toBuffer();
-  await writeFile(file, thumbnail);
+  await writeFile(file, await createPromoThumbnail(bytes));
   return url;
 }
 
@@ -93,7 +77,7 @@ if (!existsSync(boardFile)) {
 const remote = createRemoteCollector(request);
 const listed: ListedPost[] = [];
 for (const source of sources) {
-  const posts = await remote.list(source, 1, promoBoard);
+  const posts = await remote.list(source, 1, promoListing);
   console.log(`${source} 목록 ${posts.length}개`);
   listed.push(...posts);
 }
@@ -101,7 +85,8 @@ for (const source of sources) {
 const { posts, automaticEdges } = JSON.parse(await readFile(boardFile, "utf8")) as BoardSnapshot;
 const authorKeysOf = createPromoAuthorResolver(posts, automaticEdges);
 const collected: Promo[] = [];
-for (const group of selectPromos(listed, { limit: promoLimit, now: Date.now() })) {
+const live = listed.filter((post) => promoExpiresAt(post.publishedAt, null) > Date.now());
+for (const group of selectPromos(live).slice(0, promoLimit)) {
   let body = "";
   let imageUrl: string | null = null;
   try {
@@ -113,7 +98,6 @@ for (const group of selectPromos(listed, { limit: promoLimit, now: Date.now() })
     console.warn(`${group[0].id} 본문·썸네일 실패: ${error instanceof Error ? error.message : error}`);
   }
   const { id, title, publishedAt } = group[0];
-  const text = parse(body).structuredText.replace(/\s+/g, " ");
   const links = group.map((post) => ({
     source: post.source,
     author: post.author!,
@@ -127,8 +111,7 @@ for (const group of selectPromos(listed, { limit: promoLimit, now: Date.now() })
     links,
     authorKeys: authorKeysOf(links),
     imageUrl,
-    event: findEventMention(title, publishedAt) ?? findBoothInBody(text, publishedAt),
-    mailOrder: findMailOrder({ html: body, text, publishedAt }),
+    ...readPromoFacts(group[0], body),
   });
 }
 const promos = mergeSameForm(collected);

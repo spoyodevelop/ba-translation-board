@@ -16,6 +16,7 @@ import {
   CREATIVE_GROUPING_VERSION,
 } from "./creativeGrouping.ts";
 import { describeError } from "./describeError.ts";
+import type { createRemoteCollector } from "./remote.ts";
 import type { WorkerLog } from "./log.ts";
 
 // 한 작업 안에서 board와 상관없이 같은 협력자다. 요청은 작업 중단 신호와 아카 우회가 이미 적용되어 있다.
@@ -23,6 +24,7 @@ export type BoardJobContext = {
   repositories: WorkerRepositories;
   request: typeof fetch;
   fetchBody: (post: Post) => Promise<string>;
+  list: ReturnType<typeof createRemoteCollector>["list"];
   signal: AbortSignal;
   now: () => number;
   sleep: (ms: number) => Promise<void>;

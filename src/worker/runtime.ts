@@ -21,6 +21,8 @@ import {
 import { createNodeRequest } from "./request.ts";
 import { createRemoteCollector } from "./remote.ts";
 import { createNodePostCollector } from "./collect.ts";
+import { createPromoCollector } from "./promos.ts";
+import type { PromoImageStore } from "./promoImages.ts";
 import type { TitleEvaluator } from "../grouping/evaluateWithJev.ts";
 import { createBoardPipelines } from "./boardPipelines.ts";
 import type { BoardJobContext } from "./boardPipelines.ts";
@@ -61,6 +63,8 @@ export function createWorkerRuntime(deps: {
     "request" | "fetchBody"
   >;
   now?: () => number;
+  // 원본 사이트에 보내는 요청 사이의 쉬는 시간이다. 테스트만 바꾼다.
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   log?: WorkerLog;
   // 창작 작가 별칭이다. 사람이 운영 서버의 파일을 고치면 다음 작업부터 반영되도록 작업마다 읽는다.
   loadCreativeAliases: () => Promise<AliasStore>;
@@ -71,6 +75,8 @@ export function createWorkerRuntime(deps: {
     signal: AbortSignal,
   ) => Promise<void>;
   crashReports?: CrashReporter;
+  // 홍보 썸네일을 두는 곳이다. 없으면 홍보를 수집하지 않는다.
+  promoImages?: PromoImageStore;
   execute?: (
     job: WorkerJob,
     repositories: WorkerRepositories,
@@ -96,6 +102,7 @@ export function createWorkerRuntime(deps: {
       failed: (error) => crashReports.imageDownloadFailed(error),
     },
   });
+  const promos = deps.promoImages && createPromoCollector(deps.promoImages);
   const workerId = `${hostname()}:${process.pid}:${randomUUID()}`;
   let arcaRequestedAt: number | null = null;
   // 하루 한 번이면 충분하므로 마지막 정리 시각을 메모리에만 둔다. 재시작하면 한 번 더 정리할 뿐이다.
@@ -117,11 +124,13 @@ export function createWorkerRuntime(deps: {
       return base(original, options);
     };
     const sleep = async (ms: number) => {
+      if (deps.sleep) return deps.sleep(ms, signal);
       await pause(ms, undefined, { signal });
     };
+    const remote = createRemoteCollector(request);
     const collector = createNodePostCollector({
       repositories: scoped,
-      remote: createRemoteCollector(request),
+      remote,
       board,
       now,
       sleep,
@@ -134,6 +143,7 @@ export function createWorkerRuntime(deps: {
           return deps.arca.fetchBody(post, signal);
         return fetchArticleBody(post, request);
       },
+      list: remote.list,
       signal,
       now,
       sleep,
@@ -233,6 +243,7 @@ export function createWorkerRuntime(deps: {
     await pipeline.afterGrouping?.(context);
     await scoped.caches.pruneExpired(now());
     await scoped.artists.pruneOrphans();
+    if (job.request.type === "collect") await promos?.collectIfDue(context);
     if (errors.length > 0)
       throw new Error(errors.slice(0, jobErrorSummaryLimit).join("; "));
     return result;
