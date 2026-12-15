@@ -1,5 +1,5 @@
 import { parse } from "node-html-parser";
-import { findBoothInBody, findEventMention } from "./events.ts";
+import { findEventMention } from "./events.ts";
 import type { EventMention } from "./events.ts";
 import { findMailOrder } from "./mailOrder.ts";
 import type { MailOrder } from "./mailOrder.ts";
@@ -10,7 +10,7 @@ export function readPromoFacts(post: { title: string; publishedAt: string }, htm
   const { title, publishedAt } = post;
   const text = parse(html).structuredText.replace(/\s+/g, " ");
   return {
-    event: findEventMention(title, publishedAt) ?? findBoothInBody(text, publishedAt),
+    event: findEventMention({ title, text, publishedAt }),
     mailOrder: findMailOrder({ html, text, publishedAt }),
   };
 }
