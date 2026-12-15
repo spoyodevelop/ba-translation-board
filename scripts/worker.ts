@@ -14,7 +14,8 @@ import { createJevTitleEvaluator } from "../src/grouping/evaluateWithJev.ts";
 import type { WorkerLog } from "../src/worker/log.ts";
 import { startArcaBrowser } from "../src/worker/arcaBrowser.ts";
 import { createBlobPromoImages } from "../src/worker/promoImages.ts";
-import type { PromoImageStore } from "../src/worker/promoImages.ts";
+import { promoListRefreshFromEnv } from "../src/worker/promoListCache.ts";
+import type { PromoServices } from "../src/worker/promos.ts";
 import { boardConfigs } from "../src/shared/boards.ts";
 import { isSource } from "../src/shared/sites.ts";
 import type { Board } from "../src/shared/boards.ts";
@@ -51,11 +52,11 @@ function boardsFromEnv(value: string | undefined): Board[] {
 }
 
 // 홍보 수집은 이미지를 공개 주소에 올리므로 운영에서 명시적으로 켤 때만 한다.
-function promoImagesFromEnv(env: NodeJS.ProcessEnv): PromoImageStore | undefined {
+function promoServicesFromEnv(env: NodeJS.ProcessEnv): PromoServices | undefined {
   if (env.WORKER_PROMOS !== "1") return undefined;
   const token = env.BLOB_READ_WRITE_TOKEN?.trim();
   if (!token) throw new Error("홍보를 수집하려면 BLOB_READ_WRITE_TOKEN을 설정하세요.");
-  return createBlobPromoImages(token);
+  return { images: createBlobPromoImages(token), refreshList: promoListRefreshFromEnv(env) };
 }
 
 // 별칭 파일은 git에 넣지 않고 운영 서버에만 둔다. 경로를 정하지 않으면 별칭 없이 닉네임·아이디로만 판정한다.
@@ -197,7 +198,7 @@ async function runWithBrowser(
 ) {
   // 키가 없으면 Chrome을 띄우기 전에 멈춘다.
   const evaluateTitles = createJevTitleEvaluator(process.env.JEV_KEY?.trim() ?? "");
-  const promoImages = promoImagesFromEnv(process.env);
+  const promos = promoServicesFromEnv(process.env);
   const executablePath = process.env.ARCA_CHROME_EXECUTABLE;
   if (!executablePath) throw new Error("ARCA_CHROME_EXECUTABLE을 설정하세요.");
   const log: WorkerLog = (event) =>
@@ -227,7 +228,7 @@ async function runWithBrowser(
       log,
       evaluateTitles,
       crashReports,
-      promoImages,
+      promos,
       reportCollectionSuccess: createHealthcheckPinger(process.env),
     });
     // 시작 중 받은 알림과 재시작 사이의 새 글을 한 번에 보충한다.

@@ -1,7 +1,7 @@
 // 작성자 본인이 내리기 요청 폼으로 글 전체를 내려 달라고 하면, 받은 원문 주소로 그 글의 작성자를 찾아 숨긴다.
 // 숨기기 전에 그 작성자의 저장된 글을 보여 주고 확인을 받는다. --undo를 주면 되돌린다.
 // 그 작성자의 홍보도 함께 숨겨지고, Blob의 썸네일은 worker가 다음 홍보 수집(45분 간격) 때 지운다.
-// 조회 API는 CDN에 최대 5분(만료 뒤 갱신 중에는 그보다 조금 더) 캐시되므로 바로 바뀌지 않을 수 있다.
+// 홍보 탭에는 바로 반영하고, 번역·창작 조회 API는 CDN에 최대 5분(만료 뒤 갱신 중에는 그보다 조금 더) 캐시되므로 바로 바뀌지 않을 수 있다.
 import type { Client } from "@libsql/client";
 import { openTursoDatabaseFromEnv } from "../src/database/connection.ts";
 import { createHiddenAuthorRepository, hiddenAuthorKey } from "../src/database/hiddenAuthors.ts";
@@ -9,6 +9,7 @@ import { postFromRow } from "../src/database/posts.ts";
 import { createPromoRepository } from "../src/database/promos.ts";
 import { postIdFromUrl } from "../src/shared/sites.ts";
 import { confirm } from "./confirm.ts";
+import { refreshPromoList } from "./refreshPromoList.ts";
 
 const previewLimit = 10;
 
@@ -38,6 +39,7 @@ async function run(client: Client, url: string, undo: boolean): Promise<boolean>
   if (undo) {
     const changed = await hiddenAuthors.unhide(post.source, key);
     console.log(`${changed ? "되돌림" : "숨긴 적 없음"}: ${author}`);
+    await refreshPromoList();
     return true;
   }
 
@@ -57,6 +59,7 @@ async function run(client: Client, url: string, undo: boolean): Promise<boolean>
   }
   const changed = await hiddenAuthors.hide(post.source, key, Date.now());
   console.log(`${changed ? "숨김" : "이미 숨김"}: ${author}`);
+  await refreshPromoList();
   return true;
 }
 

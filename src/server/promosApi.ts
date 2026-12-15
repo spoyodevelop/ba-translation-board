@@ -6,8 +6,10 @@ import { createPromos } from "../promo/promoCards.ts";
 import type { Promo } from "../promo/types.ts";
 import { createReadOnlyDatabase } from "./readOnlyDatabase.ts";
 
-// 홍보는 워커가 45분 간격으로 모은다. 읽을 때마다 표 전체를 읽으므로 글 목록보다 길게 캐시한다.
-const promoCdnCacheTtlSeconds = 30 * 60;
+// 워커가 홍보를 바꾸면 이 태그로 캐시를 버리므로(promosCacheApi.ts) 평소에는 만료를 기다리지 않는다.
+// 만료 시간은 알림이 실패했을 때 옛 목록이 남는 시간이라, 내린 글을 생각해 너무 길게 두지 않는다.
+export const promosCacheTag = "promos";
+const promoCdnCacheTtlSeconds = 60 * 60;
 const promoCdnStaleSeconds = 30 * 60;
 
 // 누구나 받는 응답이라 숨긴 글과 작성자 아이디를 빼고, 화면에 그릴 카드만 남긴다.
@@ -44,6 +46,7 @@ export function createPromosApi(reader: { load(): Promise<Promo[]> }) {
         "Vercel-CDN-Cache-Control",
         `public, s-maxage=${promoCdnCacheTtlSeconds}, stale-while-revalidate=${promoCdnStaleSeconds}`,
       );
+      response.setHeader("Vercel-Cache-Tag", promosCacheTag);
       response.end(JSON.stringify(promos));
     } catch (cause) {
       console.error("Promo query failed", cause);
