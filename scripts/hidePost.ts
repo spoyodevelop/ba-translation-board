@@ -1,8 +1,10 @@
 // 내리기 요청 폼으로 받은 원문 주소로 글을 목록에서 내린다. 숨기기 전에 대상 글을 보여 주고 확인을 받는다.
 // --undo를 주면 되돌린다.
+// 홍보글이면 Blob의 썸네일은 worker가 다음 홍보 수집(45분 간격) 때 지운다.
 // 조회 API는 CDN에 최대 5분(만료 뒤 갱신 중에는 그보다 조금 더) 캐시되므로 바로 바뀌지 않을 수 있다.
 import { openTursoDatabaseFromEnv } from "../src/database/connection.ts";
 import { createHiddenPostRepository } from "../src/database/hiddenPosts.ts";
+import { createPromoRepository } from "../src/database/promos.ts";
 import { postIdFromUrl } from "../src/shared/sites.ts";
 import { confirm } from "./confirm.ts";
 
@@ -27,13 +29,18 @@ const client = openTursoDatabaseFromEnv();
 try {
   // 맞는 글인지 사람이 확인할 수 있게 제목을 보여 준다. 기본 키로 한 행씩만 읽는다.
   const labels = new Map<string, string>();
+  const promos = createPromoRepository(client);
   for (const id of ids) {
     const stored = await client.execute({
       sql: "SELECT title, board FROM posts WHERE id = ?",
       args: [id],
     });
     const row = stored.rows[0];
-    labels.set(id, row ? `${id} [${row.board}] ${row.title}` : `${id} (아직 수집되지 않은 글)`);
+    const promo = await promos.get(id);
+    let label = `${id} (아직 수집되지 않은 글)`;
+    if (row) label = `${id} [${row.board}] ${row.title}`;
+    else if (promo) label = `${id} [홍보] ${promo.title}`;
+    labels.set(id, label);
   }
 
   const hiddenPosts = createHiddenPostRepository(client);

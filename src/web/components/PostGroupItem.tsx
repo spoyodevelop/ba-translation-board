@@ -5,6 +5,8 @@ import { formatPostTime } from "../format";
 import { colors } from "../theme";
 import { isSameBadge } from "../badges.ts";
 import type { Badge } from "../badges.ts";
+import type { Promo } from "../../promo/types.ts";
+import { PromoLinkCard } from "./PromoLinkCard";
 
 const visibleBadgeCount = 2;
 
@@ -24,6 +26,7 @@ type Props = {
   badges: Badge[];
   selectedBadge: Badge | null;
   onSelectBadge: (badge: Badge) => void;
+  promo: Promo | null;
   visitedPostIds: Set<string>;
   onOpenPost: (post: Post) => void;
 };
@@ -38,6 +41,7 @@ export function PostGroupItem({
   badges,
   selectedBadge,
   onSelectBadge,
+  promo,
   visitedPostIds,
   onOpenPost,
 }: Props) {
@@ -153,6 +157,7 @@ export function PostGroupItem({
           );
         })}
       </SourceLinks>
+      {promo && <PromoLinkCard promo={promo} />}
     </Group>
   );
 }

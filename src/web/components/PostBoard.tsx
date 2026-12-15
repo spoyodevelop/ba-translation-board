@@ -1,6 +1,8 @@
 import styled from "@emotion/styled";
 import { useMemo, useRef, useState } from "react";
 import type { Post } from "../../shared/post";
+import { promosShownOnce } from "../../promo/promoViews.ts";
+import type { Promo } from "../../promo/types.ts";
 import type { PostArtist } from "../../database/boardSnapshot";
 import type {
   ArtistFilterEvent,
@@ -30,6 +32,7 @@ type Props = {
   posts: Post[];
   artists: PostArtist[];
   badgeCatalog: BadgeCatalog;
+  findPromo: (posts: Post[]) => Promo | null;
   followedArtists: FollowedArtist[];
   visitedPostIds: Set<string>;
   onOpenPost: (opened: OpenedPost) => void;
@@ -52,6 +55,7 @@ export function PostBoard({
   posts,
   artists,
   badgeCatalog,
+  findPromo,
   followedArtists,
   visitedPostIds,
   onOpenPost,
@@ -145,6 +149,7 @@ export function PostBoard({
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
+  const visiblePromos = promosShownOnce(visibleGroups.map((group) => findPromo(group.posts)));
   const newestFirstTimes = useMemo(
     () => filteredGroups.map((group) => group.publishedAt),
     [filteredGroups],
@@ -345,6 +350,7 @@ export function PostBoard({
             badges={group.badges}
             selectedBadge={selectedBadge}
             onSelectBadge={toggleBadge}
+            promo={visiblePromos[index]}
             visitedPostIds={visitedPostIds}
             onOpenPost={(post) =>
               onOpenPost({

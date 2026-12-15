@@ -1,39 +1,46 @@
 import styled from "@emotion/styled";
 import type { MouseEvent } from "react";
 import { boardConfigs } from "../../shared/boards.ts";
-import type { Board } from "../../shared/boards.ts";
-import { searchForBoard } from "../boardAddress.ts";
+import { searchForTab } from "../boardAddress.ts";
+import type { TabId } from "../boardAddress.ts";
+import { promoEnabled } from "../promoFeature.ts";
 import { colors } from "../theme";
+
+const tabs: { id: TabId; label: string }[] = Object.values(boardConfigs).map((config) => ({
+  id: config.board,
+  label: config.label,
+}));
+if (promoEnabled) tabs.push({ id: "promo", label: "홍보" });
 
 // 새 탭으로 열기와 링크 복사가 되도록 탭을 링크로 둔다. 같은 창에서 누르면 다시 불러오지 않고 바꾼다.
 export function BoardTabs({
-  board,
+  selected,
   onSelect,
 }: {
-  board: Board;
-  onSelect: (board: Board) => void;
+  selected: TabId;
+  onSelect: (tab: TabId) => void;
 }) {
   return (
     <Tabs aria-label="게시판 탭">
-      {Object.values(boardConfigs).map((config) => {
-        const selected = config.board === board;
-        const href = `/${searchForBoard("", config.board)}`;
+      {tabs.map((tab) => {
+        const isSelected = tab.id === selected;
+        const href = `/${searchForTab("", tab.id)}`;
         const select = (event: MouseEvent<HTMLAnchorElement>) => {
           const opensElsewhere =
             event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0;
           if (opensElsewhere) return;
           event.preventDefault();
-          onSelect(config.board);
+          onSelect(tab.id);
         };
         return (
           <Tab
-            key={config.board}
+            key={tab.id}
             href={href}
             onClick={select}
-            aria-current={selected ? "page" : undefined}
-            $selected={selected}
+            aria-current={isSelected ? "page" : undefined}
+            $selected={isSelected}
           >
-            {config.label}
+            {tab.label}
           </Tab>
         );
       })}
