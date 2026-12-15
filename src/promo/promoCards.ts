@@ -25,7 +25,7 @@ export function groupPromoCards<T extends ListedPost & { mailOrder: MailOrder | 
 export type PromoPost = ListedPost & PromoFacts & { imageUrl: string | null };
 
 // 카드 하나를 화면에 보여 줄 홍보 한 건으로 만든다. 첫 글에 없는 정보는 함께 묶인 글에서 채운다.
-export function createPromos(posts: PromoPost[]): Omit<Promo, "authorKeys">[] {
+export function createPromos(posts: PromoPost[]): Promo[] {
   return groupPromoCards(posts).map((card) => {
     const { id, title, publishedAt } = card[0];
     return {

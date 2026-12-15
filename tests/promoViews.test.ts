@@ -9,7 +9,6 @@ const promo = (id: string, extra: Partial<Promo>): Promo => ({
   title: id,
   publishedAt: "2026-12-27T00:00:00.000Z",
   links: [],
-  authorKeys: [],
   imageUrl: null,
   event: null,
   mailOrder: null,

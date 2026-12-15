@@ -10,8 +10,6 @@ export type Promo = {
   title: string;
   publishedAt: string;
   links: PromoLink[];
-  // 이 홍보를 붙일 창작 글의 작성자 키다. 글을 올린 사이트 밖의 같은 작가도 들어 있다.
-  authorKeys: string[];
   // 썸네일을 만들지 못해도 홍보 자체는 보여 준다.
   imageUrl: string | null;
   event: EventMention | null;

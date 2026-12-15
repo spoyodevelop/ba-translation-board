@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import styled from "@emotion/styled";
-import { promoFromSearch } from "../boardAddress.ts";
+import { promoFromSearch, searchForPromo } from "../boardAddress.ts";
 import type { TabId } from "../boardAddress.ts";
+import { useCanonicalSearch } from "../hooks/useCanonicalSearch.ts";
 import { usePromos } from "../hooks/usePromos.ts";
 import { colors } from "../theme";
 import { AppHeader } from "./AppHeader";
@@ -23,6 +24,7 @@ export function PromoPage({
   useEffect(() => {
     document.title = "블루아카이브 홍보 모아보기 | 블루아카이브 홍보 탭";
   }, []);
+  useCanonicalSearch(searchForPromo());
   return (
     <Shell>
       <AppHeader

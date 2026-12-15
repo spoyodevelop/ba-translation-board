@@ -2,13 +2,17 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/bundler-plugins/vite";
 import { createBoardApiFromEnv } from "./src/server/boardApi.ts";
+import { createPromosApiFromEnv } from "./src/server/promosApi.ts";
 
 export default defineConfig(({ mode }) => {
   const env = {
     ...loadEnv(mode, process.cwd(), ""),
     ...process.env,
   };
-  const boardApi = createBoardApiFromEnv(env);
+  const localApis = new Map([
+    ["/api/board", createBoardApiFromEnv(env)],
+    ["/api/promos", createPromosApiFromEnv(env)],
+  ]);
   let siteUrl = env.VITE_SITE_URL;
   if (!siteUrl && env.VERCEL_PROJECT_PRODUCTION_URL) {
     siteUrl = `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
@@ -64,11 +68,12 @@ gtag('config', '${measurementId}', { allow_google_signals: false, allow_ad_perso
         },
       },
       {
-        name: "local-board-api",
+        name: "local-api",
         configureServer(server) {
           server.middlewares.use((request, response, next) => {
-            if (request.url?.split("?")[0] !== "/api/board") return next();
-            void boardApi(request, response);
+            const api = localApis.get(request.url?.split("?")[0] ?? "");
+            if (!api) return next();
+            void api(request, response);
           });
         },
       },

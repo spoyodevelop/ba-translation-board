@@ -19,6 +19,8 @@ export type BoardConfig = {
   showsOriginalArtists: boolean;
   // '만화만 보기'를 보여 줄지다. 창작 글만 제목의 만화 표시로 고를 수 있다.
   showsComicFilter: boolean;
+  // 글에 그 작가의 동인 홍보를 붙일지다. 번역 글의 작성자는 작품을 그린 사람이 아니다.
+  showsPromos: boolean;
 };
 
 export const boardConfigs: Record<Board, BoardConfig> = {
@@ -32,6 +34,7 @@ export const boardConfigs: Record<Board, BoardConfig> = {
     showsOriginalArtists: true,
     // 번역 글은 거의 모두 만화라 고를 필요가 없다.
     showsComicFilter: false,
+    showsPromos: false,
   },
   creative: {
     board: "creative",
@@ -43,5 +46,6 @@ export const boardConfigs: Record<Board, BoardConfig> = {
     // 창작 글은 직접 그린 작품이라 원작 작가가 없다.
     showsOriginalArtists: false,
     showsComicFilter: true,
+    showsPromos: true,
   },
 };
