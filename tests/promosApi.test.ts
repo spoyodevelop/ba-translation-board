@@ -11,6 +11,8 @@ import { createPromoRepository } from "../src/database/promos.ts";
 import type { NewPromo } from "../src/database/promos.ts";
 import { migrateTursoDatabase } from "../src/database/schema.ts";
 import { createPromosApi, publicPromos } from "../src/server/promosApi.ts";
+import { createPromosCacheApi } from "../src/server/promosCacheApi.ts";
+import { promoListRefreshFromEnv } from "../src/worker/promoListCache.ts";
 import type { Source } from "../src/shared/post.ts";
 
 const now = Date.parse("2026-12-16T00:00:00.000Z");
@@ -81,8 +83,9 @@ test("홍보 API는 응답을 함께 캐시하고, 캐시를 비켜 가는 주�
     assert.deepEqual(await response.json(), []);
     assert.equal(
       response.headers.get("vercel-cdn-cache-control"),
-      "public, s-maxage=1800, stale-while-revalidate=1800",
+      "public, s-maxage=3600, stale-while-revalidate=1800",
     );
+    assert.equal(response.headers.get("vercel-cache-tag"), "promos");
     const bypass = await fetch(`${url}?x=1`);
     assert.equal(bypass.status, 400);
     assert.equal(bypass.headers.get("vercel-cdn-cache-control"), null);
@@ -97,4 +100,44 @@ test("홍보 API는 응답을 함께 캐시하고, 캐시를 비켜 가는 주�
     server.closeAllConnections();
     server.close();
   }
+});
+
+test("비밀 값이 맞는 요청만 홍보 목록 캐시를 버린다", async (context) => {
+  context.mock.method(console, "error", () => {});
+  let purges = 0;
+  let fail = false;
+  const deps = {
+    secret: "test-secret" as string | undefined,
+    async purge() {
+      if (fail) throw new Error("purge failed");
+      purges += 1;
+    },
+  };
+  const server = createServer(createPromosCacheApi(deps));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const url = `http://127.0.0.1:${address.port}/api/promos-cache`;
+  const refreshWith = (secret: string) =>
+    promoListRefreshFromEnv({ PROMOS_CACHE_URL: url, PROMOS_CACHE_SECRET: secret })!;
+  try {
+    await refreshWith("test-secret")();
+    assert.equal(purges, 1);
+    await assert.rejects(refreshWith("wrong")(), /HTTP 401/);
+    assert.equal((await fetch(url, { method: "DELETE" })).status, 401);
+    assert.equal((await fetch(url)).status, 405);
+    fail = true;
+    await assert.rejects(refreshWith("test-secret")(), /HTTP 503/);
+    // 서버에 비밀 값을 넣지 않았으면 빈 값으로도 통과하지 못한다.
+    deps.secret = undefined;
+    const empty = await fetch(url, { method: "DELETE", headers: { Authorization: "Bearer " } });
+    assert.equal(empty.status, 401);
+    assert.equal(purges, 1);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+  assert.equal(promoListRefreshFromEnv({}), null);
+  assert.throws(() => promoListRefreshFromEnv({ PROMOS_CACHE_URL: url }), /함께 설정/);
 });

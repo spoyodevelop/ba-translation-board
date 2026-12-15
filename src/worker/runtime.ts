@@ -22,7 +22,7 @@ import { createNodeRequest } from "./request.ts";
 import { createRemoteCollector } from "./remote.ts";
 import { createNodePostCollector } from "./collect.ts";
 import { createPromoCollector } from "./promos.ts";
-import type { PromoImageStore } from "./promoImages.ts";
+import type { PromoServices } from "./promos.ts";
 import type { TitleEvaluator } from "../grouping/evaluateWithJev.ts";
 import { createBoardPipelines } from "./boardPipelines.ts";
 import type { BoardJobContext } from "./boardPipelines.ts";
@@ -75,8 +75,8 @@ export function createWorkerRuntime(deps: {
     signal: AbortSignal,
   ) => Promise<void>;
   crashReports?: CrashReporter;
-  // 홍보 썸네일을 두는 곳이다. 없으면 홍보를 수집하지 않는다.
-  promoImages?: PromoImageStore;
+  // 없으면 홍보를 수집하지 않는다.
+  promos?: PromoServices;
   execute?: (
     job: WorkerJob,
     repositories: WorkerRepositories,
@@ -102,7 +102,7 @@ export function createWorkerRuntime(deps: {
       failed: (error) => crashReports.imageDownloadFailed(error),
     },
   });
-  const promos = deps.promoImages && createPromoCollector(deps.promoImages);
+  const promos = deps.promos && createPromoCollector(deps.promos);
   const workerId = `${hostname()}:${process.pid}:${randomUUID()}`;
   let arcaRequestedAt: number | null = null;
   // 하루 한 번이면 충분하므로 마지막 정리 시각을 메모리에만 둔다. 재시작하면 한 번 더 정리할 뿐이다.

@@ -16,6 +16,7 @@ import { describeError } from "./describeError.ts";
 import { createImageDownloader } from "./imageDownload.ts";
 import { LostJobLeaseError } from "./lease.ts";
 import type { PromoImageStore } from "./promoImages.ts";
+import type { RefreshPromoList } from "./promoListCache.ts";
 
 // 홍보는 하루 수십 건이라 자주 볼 필요가 없지만, 숨긴 글의 이미지도 이 간격으로 지우므로 너무 늦추지 않는다.
 const collectionIntervalMs = 45 * 60_000;
@@ -30,9 +31,17 @@ class StopStepError extends Error {}
 const hasUploadedFile = (promo: StoredPromo) =>
   promo.image.status === "stored" || promo.image.status === "uploading";
 
-export function createPromoCollector(images: PromoImageStore) {
+export type PromoServices = {
+  images: PromoImageStore;
+  // 사이트의 홍보 목록 캐시를 버리는 설정이 없으면 null이다.
+  refreshList: RefreshPromoList | null;
+};
+
+export function createPromoCollector({ images, refreshList }: PromoServices) {
   // 재시작하면 한 번 더 수집할 뿐이라 마지막 시각을 메모리에만 둔다.
   let lastRunAt: number | null = null;
+  // 알리지 못한 변경이다. 실패하면 남겨 두고 다음 수집 때 다시 알린다.
+  let hasUnsentChange = false;
 
   return {
     // 홍보 때문에 번역·창작 작업이 실패하거나 다시 돌지 않도록, 실패는 기록만 하고 다음 수집 때 이어 간다.
@@ -40,8 +49,22 @@ export function createPromoCollector(images: PromoImageStore) {
       const now = context.now();
       if (lastRunAt !== null && now - lastRunAt < collectionIntervalMs) return;
       lastRunAt = now;
-      const run = createRun(context, images);
-      const steps = { collect: run.collectNew, remove: run.removeUnused, upload: run.uploadMissing };
+      const run = createRun(context, images, () => {
+        hasUnsentChange = true;
+      });
+      // 이미지까지 올린 뒤 한 번만 알린다. 글만 저장했을 때 알리면 이미지 없는 목록이 다시 캐시된다.
+      const refresh = async () => {
+        if (!hasUnsentChange || !refreshList) return 0;
+        await refreshList(context.signal);
+        hasUnsentChange = false;
+        return 1;
+      };
+      const steps = {
+        collect: run.collectNew,
+        remove: run.removeUnused,
+        upload: run.uploadMissing,
+        refresh,
+      };
       for (const [step, work] of Object.entries(steps)) {
         try {
           context.log({ event: `promos-${step}`, count: await work() });
@@ -55,7 +78,7 @@ export function createPromoCollector(images: PromoImageStore) {
   };
 }
 
-function createRun(context: BoardJobContext, images: PromoImageStore) {
+function createRun(context: BoardJobContext, images: PromoImageStore, markChanged: () => void) {
   const { signal, now } = context;
   const { promos, state } = context.repositories;
   const download = createImageDownloader(context.request);
@@ -141,6 +164,7 @@ function createRun(context: BoardJobContext, images: PromoImageStore) {
         hasImage: imageUrl !== null,
       };
       await promos.add(promo);
+      markChanged();
       if (imageUrl !== null) newImageUrls.set(post.id, imageUrl);
     });
   }
@@ -166,8 +190,9 @@ function createRun(context: BoardJobContext, images: PromoImageStore) {
     if (unused.length > 0) {
       await images.remove(unused, signal);
       await promos.markImagesRemoved(unused);
+      markChanged();
     }
-    await promos.deleteExpired(now());
+    if ((await promos.deleteExpired(now())) > 0) markChanged();
     return unused.length;
   }
 
@@ -182,6 +207,7 @@ function createRun(context: BoardJobContext, images: PromoImageStore) {
       const thumbnail = await createPromoThumbnail(await downloadImage(imageUrl));
       await promos.markImageUploading(promo.id);
       await promos.markImageStored(promo.id, await saveImage(promo.id, thumbnail));
+      markChanged();
     });
   }
 
