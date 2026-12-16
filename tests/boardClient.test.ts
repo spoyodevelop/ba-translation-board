@@ -30,6 +30,7 @@ import {
 import {
   artistFilterParams,
   badgeFilterParams,
+  favoritePromoArtistParams,
   followArtistParams,
   openDoujinEventParams,
   openPostParams,
@@ -354,6 +355,27 @@ test("followed artists persist per browser, ignore invalid entries and merge cha
   assert.throws(() => first.readFollowedArtists());
 });
 
+test("favorite promo artists keep both sites' names together and merge changes from other tabs", () => {
+  const browser = storage();
+  const first = createPersonalStateStore(browser);
+  assert.deepEqual(first.readFavoritePromoArtists(), []);
+  first.addFavoritePromoArtist(["dc 작가"]);
+  createPersonalStateStore(browser).addFavoritePromoArtist(["arca other"]);
+  assert.deepEqual(first.addFavoritePromoArtist(["dc 작가", "arca 작가"]), [
+    ["arca other"],
+    ["dc 작가", "arca 작가"],
+  ]);
+  // 한쪽에만 새 홍보를 올린 뒤 해제해도 반대쪽 이름이 남지 않는다.
+  assert.deepEqual(first.removeFavoritePromoArtist(["arca 작가"]), [["arca other"]]);
+  browser.setItem(
+    personalKeys.favoritePromoArtists,
+    JSON.stringify([["dc ok", 1, "bad"], "dc x", [], null]),
+  );
+  assert.deepEqual(first.readFavoritePromoArtists(), [["dc ok"]]);
+  browser.setItem(personalKeys.favoritePromoArtists, "{}");
+  assert.throws(() => first.readFavoritePromoArtists());
+});
+
 test("analytics events carry usage only, never what a person read or searched for", () => {
   const post: Post = {
     id: "arca-188138125",
@@ -425,6 +447,7 @@ test("promo events send the view, link kind and position, never which promo or a
     openPromoParams({ view: "all", link: "order_form", source: "arca", position: 3 }),
     { promo_view: "all", promo_link: "order_form", post_source: "arca", list_position: 3 },
   );
+  assert.deepEqual(favoritePromoArtistParams({ action: "add" }), { action: "add" });
   assert.deepEqual(openPromoCardParams({ board: "creative", position: 27 }), {
     board: "creative",
     list_position: 27,

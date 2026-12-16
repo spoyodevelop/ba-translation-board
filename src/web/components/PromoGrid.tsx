@@ -15,21 +15,27 @@ import { PromoImage } from "./PromoImage";
 export function PromoGrid({
   promos,
   selectedId,
+  isFavorite,
+  onToggleFavorite,
   onOpenPromo,
 }: {
   promos: Promo[];
   selectedId: string | null;
+  isFavorite: (promo: Promo) => boolean;
+  onToggleFavorite: (promo: Promo) => void;
   onOpenPromo: (opened: OpenedPromo) => void;
 }) {
   const selectedRef = useRef<HTMLLIElement>(null);
+  // 목록이 바뀔 때도 움직이면 ☆를 누를 때마다 화면이 튄다. 보기를 바꾸면 이 컴포넌트를 새로 만든다.
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: "center" });
-  }, [promos, selectedId]);
+  }, [selectedId]);
   return (
       <Cards>
         {promos.map((promo, index) => {
           const countOpen = (link: PromoLinkKind, source: Source) =>
             onLinkOpen(() => onOpenPromo({ link, source, position: index + 1 }));
+          const favorite = isFavorite(promo);
           return (
             <li
               key={promo.id}
@@ -46,6 +52,15 @@ export function PromoGrid({
               >
                 <PromoImage src={promo.imageUrl} fallback={promo.links[0].author} />
               </Cover>
+              <FavoriteButton
+                type="button"
+                aria-pressed={favorite}
+                aria-label={`${promo.links[0].author} 관심 작가`}
+                title={favorite ? "관심 작가 해제" : "관심 작가로 추가"}
+                onClick={() => onToggleFavorite(promo)}
+              >
+                {favorite ? "★" : "☆"}
+              </FavoriteButton>
               <BadgeRow>
                 {promo.mailOrder && <MailOrderBadge order={promo.mailOrder} />}
                 {promo.event && <EventBadge mention={promo.event} />}
@@ -93,6 +108,7 @@ const Cards = styled.ul`
   list-style: none;
 
   li {
+    position: relative;
     min-width: 0;
   }
   li[aria-current] {
@@ -121,6 +137,31 @@ const Cover = styled.a`
   }
   &:hover {
     border-color: ${colors.accent};
+  }
+`;
+
+// 표지 링크 안에 버튼을 넣을 수 없어 형제로 두고 표지 위에 겹친다.
+const FavoriteButton = styled.button`
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(17, 18, 19, 0.72);
+  color: ${colors.textStrong};
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+
+  &[aria-pressed="true"] {
+    color: #e5c17b;
+  }
+  &:focus-visible {
+    outline: 2px solid ${colors.accent};
+    outline-offset: 2px;
   }
 `;
 
