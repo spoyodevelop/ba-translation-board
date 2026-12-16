@@ -31,8 +31,12 @@ import {
   artistFilterParams,
   badgeFilterParams,
   followArtistParams,
+  openDoujinEventParams,
   openPostParams,
+  openPromoCardParams,
+  openPromoParams,
   pageChangeParams,
+  promoFilterParams,
   reportIssueParams,
   searchParams,
 } from "../src/web/analytics.ts";
@@ -410,6 +414,24 @@ test("page changes send how and how far a person moved, never the date they pick
       filtered: false,
     },
   );
+});
+
+test("promo events send the view, link kind and position, never which promo or artist", () => {
+  assert.deepEqual(promoFilterParams({ view: "mail-order", promoCount: 12 }), {
+    promo_view: "mail-order",
+    promo_count: 12,
+  });
+  assert.deepEqual(
+    openPromoParams({ view: "all", link: "order_form", source: "arca", position: 3 }),
+    { promo_view: "all", promo_link: "order_form", post_source: "arca", list_position: 3 },
+  );
+  assert.deepEqual(openPromoCardParams({ board: "creative", position: 27 }), {
+    board: "creative",
+    list_position: 27,
+  });
+  assert.deepEqual(openDoujinEventParams({ eventId: "comiket-109" }), {
+    event_id: "comiket-109",
+  });
 });
 
 test("issue reports send the chosen reason and filter state, never which artist or badge", () => {

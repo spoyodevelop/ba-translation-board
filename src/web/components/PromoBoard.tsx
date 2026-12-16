@@ -1,20 +1,31 @@
 import { useMemo, useState } from "react";
 import styled from "@emotion/styled";
 import { promoViews } from "../../promo/promoViews.ts";
+import type { PromoView } from "../../promo/promoViews.ts";
 import type { Promo } from "../../promo/types.ts";
+import type { OpenPromoEvent, PromoFilterEvent } from "../analytics.ts";
 import { colors } from "../theme";
 import { PromoGrid } from "./PromoGrid";
 
 export function PromoBoard({
   promos,
   selectedId,
+  onSelectView,
+  onOpenPromo,
 }: {
   promos: Promo[];
   selectedId: string | null;
+  onSelectView: (event: PromoFilterEvent) => void;
+  onOpenPromo: (event: OpenPromoEvent) => void;
 }) {
   const [viewId, setViewId] = useState("all");
   const views = useMemo(() => promoViews(promos, Date.now()), [promos]);
   const view = views.find((candidate) => candidate.id === viewId) ?? views[0];
+  function selectView(next: PromoView) {
+    if (next === view) return;
+    setViewId(next.id);
+    onSelectView({ view: next.id, promoCount: next.promos.length });
+  }
   return (
     <>
       <Views role="group" aria-label="홍보 골라 보기">
@@ -23,7 +34,7 @@ export function PromoBoard({
             key={candidate.id}
             type="button"
             aria-pressed={candidate === view}
-            onClick={() => setViewId(candidate.id)}
+            onClick={() => selectView(candidate)}
           >
             {candidate.label} <span>{candidate.promos.length}</span>
           </button>
@@ -33,7 +44,11 @@ export function PromoBoard({
         행사·통판 정보는 글에서 자동으로 읽어 틀릴 수 있어요. 방문하거나 주문하기 전에 원문을
         확인해 주세요.
       </Notice>
-      <PromoGrid promos={view.promos} selectedId={selectedId} />
+      <PromoGrid
+        promos={view.promos}
+        selectedId={selectedId}
+        onOpenPromo={(opened) => onOpenPromo({ ...opened, view: view.id })}
+      />
     </>
   );
 }

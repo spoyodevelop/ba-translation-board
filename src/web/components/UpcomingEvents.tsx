@@ -1,6 +1,7 @@
 import styled from "@emotion/styled";
 import { daysUntilEvent, upcomingEvents } from "../../promo/events.ts";
 import type { DoujinEvent } from "../../promo/events.ts";
+import { onLinkOpen } from "../linkOpen.ts";
 import { colors } from "../theme";
 import { eventCountdown } from "./EventBadge";
 
@@ -24,7 +25,7 @@ function EventSummary({ event, now }: { event: DoujinEvent; now: number }) {
   );
 }
 
-export function UpcomingEvents() {
+export function UpcomingEvents({ onOpenEvent }: { onOpenEvent: (eventId: string) => void }) {
   const now = Date.now();
   const events = upcomingEvents(now).slice(0, visibleEventCount);
   if (events.length === 0) return null;
@@ -35,7 +36,12 @@ export function UpcomingEvents() {
         {events.map((event) => (
           <li key={event.id}>
             {event.url ? (
-              <a href={event.url} target="_blank" rel="noopener noreferrer">
+              <a
+                href={event.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                {...onLinkOpen(() => onOpenEvent(event.id))}
+              >
                 <EventSummary event={event} now={now} />
               </a>
             ) : (

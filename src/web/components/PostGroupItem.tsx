@@ -29,6 +29,7 @@ type Props = {
   promo: Promo | null;
   visitedPostIds: Set<string>;
   onOpenPost: (post: Post) => void;
+  onOpenPromoCard: () => void;
 };
 
 const sourceOrder: Record<Source, number> = { dc: 0, arca: 1 };
@@ -44,6 +45,7 @@ export function PostGroupItem({
   promo,
   visitedPostIds,
   onOpenPost,
+  onOpenPromoCard,
 }: Props) {
   const representative = posts[0];
   const links = [...posts].sort((a, b) => {
@@ -157,7 +159,7 @@ export function PostGroupItem({
           );
         })}
       </SourceLinks>
-      {promo && <PromoLinkCard promo={promo} />}
+      {promo && <PromoLinkCard promo={promo} onOpen={onOpenPromoCard} />}
     </Group>
   );
 }

@@ -2,8 +2,10 @@ import { useEffect, useRef } from "react";
 import styled from "@emotion/styled";
 import { isMailOrderOpen } from "../../promo/mailOrder.ts";
 import type { Promo } from "../../promo/types.ts";
+import type { OpenedPromo } from "../analytics.ts";
 import { sources } from "../config";
 import { formatPostTime } from "../format";
+import { onLinkOpen } from "../linkOpen.ts";
 import { colors } from "../theme";
 import { EventBadge } from "./EventBadge";
 import { MailOrderBadge } from "./MailOrderBadge";
@@ -12,9 +14,11 @@ import { PromoImage } from "./PromoImage";
 export function PromoGrid({
   promos,
   selectedId,
+  onOpenPromo,
 }: {
   promos: Promo[];
   selectedId: string | null;
+  onOpenPromo: (opened: OpenedPromo) => void;
 }) {
   const selectedRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -22,7 +26,7 @@ export function PromoGrid({
   }, [promos, selectedId]);
   return (
       <Cards>
-        {promos.map((promo) => (
+        {promos.map((promo, index) => (
           <li
             key={promo.id}
             ref={promo.id === selectedId ? selectedRef : undefined}
@@ -34,6 +38,13 @@ export function PromoGrid({
               rel="noopener noreferrer"
               title={promo.title}
               aria-label={promo.title}
+              {...onLinkOpen(() =>
+                onOpenPromo({
+                  link: "cover",
+                  source: promo.links[0].source,
+                  position: index + 1,
+                }),
+              )}
             >
               <PromoImage src={promo.imageUrl} fallback={promo.links[0].author} />
             </Cover>
@@ -47,12 +58,31 @@ export function PromoGrid({
             </Author>
             <Links>
               {promo.mailOrder && isMailOrderOpen(promo.mailOrder, Date.now()) && (
-                <a href={promo.mailOrder.formUrl} target="_blank" rel="noopener noreferrer">
+                <a
+                  href={promo.mailOrder.formUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  {...onLinkOpen(() =>
+                    onOpenPromo({
+                      link: "order_form",
+                      source: promo.links[0].source,
+                      position: index + 1,
+                    }),
+                  )}
+                >
                   <b>위치폼 ↗</b>
                 </a>
               )}
               {promo.links.map((link) => (
-                <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">
+                <a
+                  key={link.url}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  {...onLinkOpen(() =>
+                    onOpenPromo({ link: "post", source: link.source, position: index + 1 }),
+                  )}
+                >
                   {sources[link.source].label} ↗
                 </a>
               ))}

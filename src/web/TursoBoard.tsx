@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import styled from "@emotion/styled";
+import { AnalyticsNotice } from "./components/AnalyticsNotice";
 import { AppHeader } from "./components/AppHeader";
 import { SourceLinks } from "./components/SourceLinks";
 import { BoardTabs } from "./components/BoardTabs";
@@ -37,6 +38,7 @@ import {
   trackBadgeFilter,
   trackFollowArtist,
   trackOpenPost,
+  trackOpenPromoCard,
   trackPageChange,
   trackReportIssue,
   trackSearch,
@@ -185,6 +187,7 @@ function BoardView({
         followedArtists={personal.followedArtists}
         visitedPostIds={personal.visits}
         onOpenPost={openPost}
+        onOpenPromoCard={(event) => trackOpenPromoCard({ ...event, board: tab.board })}
         onChangePage={(change) => trackPageChange({ ...change, board: tab.board })}
         onSearch={(search) => trackSearch({ ...search, board: tab.board })}
         onFilterArtist={(event) =>
@@ -206,11 +209,7 @@ function BoardView({
         showsOriginalArtists={boardConfig.showsOriginalArtists}
         matchComicTitle={boardConfig.showsComicFilter ? isComicTitle : null}
       />
-      {/* 다른 사이트처럼 짧게 알린다. 수집 항목을 나열하면 오히려 감시처럼 읽힌다. */}
-      <AnalyticsNotice>
-        사이트 개선을 위해 Google Analytics를 사용하며, 데이터는 익명으로
-        보관해요.
-      </AnalyticsNotice>
+      <AnalyticsNotice />
       <IssueReportButton onReport={reportIssue} />
     </Shell>
   );
@@ -229,10 +228,4 @@ const Status = styled.p`
   margin: -12px 0 20px;
   color: ${colors.textMuted};
   font-size: 12px;
-`;
-const AnalyticsNotice = styled.p`
-  margin: 24px 0 0;
-  color: ${colors.textMuted};
-  font-size: 12px;
-  line-height: 1.6;
 `;

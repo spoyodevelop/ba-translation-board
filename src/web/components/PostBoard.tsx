@@ -8,6 +8,7 @@ import type {
   ArtistFilterEvent,
   BadgeFilterEvent,
   OpenedPost,
+  OpenPromoCardEvent,
   PageChange,
   PageMove,
   SearchEvent,
@@ -36,6 +37,7 @@ type Props = {
   followedArtists: FollowedArtist[];
   visitedPostIds: Set<string>;
   onOpenPost: (opened: OpenedPost) => void;
+  onOpenPromoCard: (event: Omit<OpenPromoCardEvent, "board">) => void;
   onChangePage: (change: PageChange) => void;
   onSearch: (search: Omit<SearchEvent, "board">) => void;
   onFilterArtist: (event: Omit<ArtistFilterEvent, "board">) => void;
@@ -59,6 +61,7 @@ export function PostBoard({
   followedArtists,
   visitedPostIds,
   onOpenPost,
+  onOpenPromoCard,
   onChangePage,
   onSearch,
   onFilterArtist,
@@ -360,6 +363,9 @@ export function PostBoard({
                 page: currentPage,
                 filtered: hasFilters,
               })
+            }
+            onOpenPromoCard={() =>
+              onOpenPromoCard({ position: (currentPage - 1) * pageSize + index + 1 })
             }
           />
         ))}
