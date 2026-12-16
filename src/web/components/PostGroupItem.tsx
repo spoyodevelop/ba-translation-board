@@ -2,6 +2,7 @@ import styled from "@emotion/styled";
 import type { Post, Source } from "../../shared/post";
 import { sources } from "../config";
 import { formatPostTime } from "../format";
+import { onLinkOpen } from "../linkOpen.ts";
 import { colors } from "../theme";
 import { isSameBadge } from "../badges.ts";
 import type { Badge } from "../badges.ts";
@@ -71,10 +72,7 @@ export function PostGroupItem({
               href={singlePost.url}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => onOpenPost(singlePost)}
-              onAuxClick={(event) => {
-                if (event.button === 1) onOpenPost(singlePost);
-              }}
+              {...onLinkOpen(() => onOpenPost(singlePost))}
             >
               {singlePost.title}
             </TitleLink>
@@ -130,10 +128,7 @@ export function PostGroupItem({
                 href={post.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => onOpenPost(post)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) onOpenPost(post);
-                }}
+                {...onLinkOpen(() => onOpenPost(post))}
                 title={post.title}
                 aria-label={`${sources[post.source].label} 원문: ${post.title}`}
               >

@@ -152,6 +152,7 @@ export function PostBoard({
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
+  const firstPosition = (currentPage - 1) * pageSize + 1;
   const visiblePromos = promosShownOnce(visibleGroups.map((group) => findPromo(group.posts)));
   const newestFirstTimes = useMemo(
     () => filteredGroups.map((group) => group.publishedAt),
@@ -359,13 +360,13 @@ export function PostBoard({
               onOpenPost({
                 post,
                 groupSize: group.posts.length,
-                position: (currentPage - 1) * pageSize + index + 1,
+                position: firstPosition + index,
                 page: currentPage,
                 filtered: hasFilters,
               })
             }
             onOpenPromoCard={() =>
-              onOpenPromoCard({ position: (currentPage - 1) * pageSize + index + 1 })
+              onOpenPromoCard({ position: firstPosition + index })
             }
           />
         ))}
