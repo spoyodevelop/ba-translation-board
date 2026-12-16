@@ -2,8 +2,11 @@ import { useEffect, useRef } from "react";
 import styled from "@emotion/styled";
 import { isMailOrderOpen } from "../../promo/mailOrder.ts";
 import type { Promo } from "../../promo/types.ts";
+import type { Source } from "../../shared/post.ts";
+import type { OpenedPromo, PromoLinkKind } from "../analytics.ts";
 import { sources } from "../config";
 import { formatPostTime } from "../format";
+import { onLinkOpen } from "../linkOpen.ts";
 import { colors } from "../theme";
 import { EventBadge } from "./EventBadge";
 import { MailOrderBadge } from "./MailOrderBadge";
@@ -12,9 +15,11 @@ import { PromoImage } from "./PromoImage";
 export function PromoGrid({
   promos,
   selectedId,
+  onOpenPromo,
 }: {
   promos: Promo[];
   selectedId: string | null;
+  onOpenPromo: (opened: OpenedPromo) => void;
 }) {
   const selectedRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -22,43 +27,59 @@ export function PromoGrid({
   }, [promos, selectedId]);
   return (
       <Cards>
-        {promos.map((promo) => (
-          <li
-            key={promo.id}
-            ref={promo.id === selectedId ? selectedRef : undefined}
-            aria-current={promo.id === selectedId ? "true" : undefined}
-          >
-            <Cover
-              href={promo.links[0].url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={promo.title}
-              aria-label={promo.title}
+        {promos.map((promo, index) => {
+          const countOpen = (link: PromoLinkKind, source: Source) =>
+            onLinkOpen(() => onOpenPromo({ link, source, position: index + 1 }));
+          return (
+            <li
+              key={promo.id}
+              ref={promo.id === selectedId ? selectedRef : undefined}
+              aria-current={promo.id === selectedId ? "true" : undefined}
             >
-              <PromoImage src={promo.imageUrl} fallback={promo.links[0].author} />
-            </Cover>
-            <BadgeRow>
-              {promo.mailOrder && <MailOrderBadge order={promo.mailOrder} />}
-              {promo.event && <EventBadge mention={promo.event} />}
-            </BadgeRow>
-            <Title>{promo.title}</Title>
-            <Author>
-              {promo.links[0].author} · {formatPostTime(promo.publishedAt)}
-            </Author>
-            <Links>
-              {promo.mailOrder && isMailOrderOpen(promo.mailOrder, Date.now()) && (
-                <a href={promo.mailOrder.formUrl} target="_blank" rel="noopener noreferrer">
-                  <b>위치폼 ↗</b>
-                </a>
-              )}
-              {promo.links.map((link) => (
-                <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">
-                  {sources[link.source].label} ↗
-                </a>
-              ))}
-            </Links>
-          </li>
-        ))}
+              <Cover
+                href={promo.links[0].url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={promo.title}
+                aria-label={promo.title}
+                {...countOpen("cover", promo.links[0].source)}
+              >
+                <PromoImage src={promo.imageUrl} fallback={promo.links[0].author} />
+              </Cover>
+              <BadgeRow>
+                {promo.mailOrder && <MailOrderBadge order={promo.mailOrder} />}
+                {promo.event && <EventBadge mention={promo.event} />}
+              </BadgeRow>
+              <Title>{promo.title}</Title>
+              <Author>
+                {promo.links[0].author} · {formatPostTime(promo.publishedAt)}
+              </Author>
+              <Links>
+                {promo.mailOrder && isMailOrderOpen(promo.mailOrder, Date.now()) && (
+                  <a
+                    href={promo.mailOrder.formUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {...countOpen("order_form", promo.links[0].source)}
+                  >
+                    <b>위치폼 ↗</b>
+                  </a>
+                )}
+                {promo.links.map((link) => (
+                  <a
+                    key={link.url}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {...countOpen("post", link.source)}
+                  >
+                    {sources[link.source].label} ↗
+                  </a>
+                ))}
+              </Links>
+            </li>
+          );
+        })}
       </Cards>
   );
 }

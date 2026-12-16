@@ -2,6 +2,7 @@ import styled from "@emotion/styled";
 import type { Post, Source } from "../../shared/post";
 import { sources } from "../config";
 import { formatPostTime } from "../format";
+import { onLinkOpen } from "../linkOpen.ts";
 import { colors } from "../theme";
 import { isSameBadge } from "../badges.ts";
 import type { Badge } from "../badges.ts";
@@ -29,6 +30,7 @@ type Props = {
   promo: Promo | null;
   visitedPostIds: Set<string>;
   onOpenPost: (post: Post) => void;
+  onOpenPromoCard: () => void;
 };
 
 const sourceOrder: Record<Source, number> = { dc: 0, arca: 1 };
@@ -44,6 +46,7 @@ export function PostGroupItem({
   promo,
   visitedPostIds,
   onOpenPost,
+  onOpenPromoCard,
 }: Props) {
   const representative = posts[0];
   const links = [...posts].sort((a, b) => {
@@ -69,10 +72,7 @@ export function PostGroupItem({
               href={singlePost.url}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => onOpenPost(singlePost)}
-              onAuxClick={(event) => {
-                if (event.button === 1) onOpenPost(singlePost);
-              }}
+              {...onLinkOpen(() => onOpenPost(singlePost))}
             >
               {singlePost.title}
             </TitleLink>
@@ -128,10 +128,7 @@ export function PostGroupItem({
                 href={post.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => onOpenPost(post)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) onOpenPost(post);
-                }}
+                {...onLinkOpen(() => onOpenPost(post))}
                 title={post.title}
                 aria-label={`${sources[post.source].label} 원문: ${post.title}`}
               >
@@ -157,7 +154,7 @@ export function PostGroupItem({
           );
         })}
       </SourceLinks>
-      {promo && <PromoLinkCard promo={promo} />}
+      {promo && <PromoLinkCard promo={promo} onOpen={onOpenPromoCard} />}
     </Group>
   );
 }

@@ -8,6 +8,7 @@ import type {
   ArtistFilterEvent,
   BadgeFilterEvent,
   OpenedPost,
+  OpenPromoCardEvent,
   PageChange,
   PageMove,
   SearchEvent,
@@ -36,6 +37,7 @@ type Props = {
   followedArtists: FollowedArtist[];
   visitedPostIds: Set<string>;
   onOpenPost: (opened: OpenedPost) => void;
+  onOpenPromoCard: (event: Omit<OpenPromoCardEvent, "board">) => void;
   onChangePage: (change: PageChange) => void;
   onSearch: (search: Omit<SearchEvent, "board">) => void;
   onFilterArtist: (event: Omit<ArtistFilterEvent, "board">) => void;
@@ -59,6 +61,7 @@ export function PostBoard({
   followedArtists,
   visitedPostIds,
   onOpenPost,
+  onOpenPromoCard,
   onChangePage,
   onSearch,
   onFilterArtist,
@@ -149,6 +152,7 @@ export function PostBoard({
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
+  const firstPosition = (currentPage - 1) * pageSize + 1;
   const visiblePromos = promosShownOnce(visibleGroups.map((group) => findPromo(group.posts)));
   const newestFirstTimes = useMemo(
     () => filteredGroups.map((group) => group.publishedAt),
@@ -356,10 +360,13 @@ export function PostBoard({
               onOpenPost({
                 post,
                 groupSize: group.posts.length,
-                position: (currentPage - 1) * pageSize + index + 1,
+                position: firstPosition + index,
                 page: currentPage,
                 filtered: hasFilters,
               })
+            }
+            onOpenPromoCard={() =>
+              onOpenPromoCard({ position: firstPosition + index })
             }
           />
         ))}

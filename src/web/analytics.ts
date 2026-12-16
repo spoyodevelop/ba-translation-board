@@ -1,5 +1,5 @@
 import type { Board } from "../shared/boards.ts";
-import type { Post } from "../shared/post";
+import type { Post, Source } from "../shared/post";
 import type { BadgeKind } from "./badges.ts";
 
 declare global {
@@ -115,6 +115,48 @@ export function badgeFilterParams(event: BadgeFilterEvent) {
   };
 }
 
+// 홍보 탭에서 고른 보기다. 보기 ID는 전체·통판·공개된 행사 이름뿐이라 그대로 보낸다.
+export type PromoFilterEvent = { view: string; promoCount: number };
+
+export function promoFilterParams(event: PromoFilterEvent) {
+  return { promo_view: event.view, promo_count: event.promoCount };
+}
+
+// 홍보 카드에서 바깥으로 나간 링크다. 어느 홍보인지, 어느 작가인지, 어떤 판매 폼인지는 보내지 않는다.
+export type PromoLinkKind = "cover" | "post" | "order_form";
+
+// 카드 목록이 아는 정보다. 고른 보기는 목록 바깥에서 채운다.
+export type OpenedPromo = {
+  link: PromoLinkKind;
+  source: Source;
+  position: number;
+};
+
+export type OpenPromoEvent = OpenedPromo & { view: string };
+
+export function openPromoParams(event: OpenPromoEvent) {
+  return {
+    promo_view: event.view,
+    promo_link: event.link,
+    post_source: event.source,
+    list_position: event.position,
+  };
+}
+
+// 창작 글에 붙은 홍보를 눌러 홍보 탭으로 넘어간 것이다. 어느 작가의 홍보인지는 보내지 않는다.
+export type OpenPromoCardEvent = { board: Board; position: number };
+
+export function openPromoCardParams(event: OpenPromoCardEvent) {
+  return { board: event.board, list_position: event.position };
+}
+
+// 행사는 공개된 일정이라 어느 행사의 안내를 열었는지 보낸다.
+export type OpenDoujinEventEvent = { eventId: string };
+
+export function openDoujinEventParams(event: OpenDoujinEventEvent) {
+  return { event_id: event.eventId };
+}
+
 // '불편한 점이 있나요?' 버튼으로 받은 신고다. 무엇이 불편했는지는 고른 이유로만 받고 직접 쓴 글은 받지 않는다.
 // 어떤 작가·뱃지였는지는 빼고, 필터를 켠 상태였는지와 목록 상태만 붙여 재현할 단서로 쓴다.
 // 화면·속도 문제는 따로 받지 않는다. 자세한 상황은 어차피 구글 폼으로 받으므로 "other"로 모은다.
@@ -168,6 +210,22 @@ export function trackBadgeFilter(event: BadgeFilterEvent) {
 
 export function trackFollowArtist(event: FollowArtistEvent) {
   send("follow_artist", followArtistParams(event));
+}
+
+export function trackPromoFilter(event: PromoFilterEvent) {
+  send("filter_promo", promoFilterParams(event));
+}
+
+export function trackOpenPromo(event: OpenPromoEvent) {
+  send("open_promo", openPromoParams(event));
+}
+
+export function trackOpenPromoCard(event: OpenPromoCardEvent) {
+  send("open_promo_card", openPromoCardParams(event));
+}
+
+export function trackOpenDoujinEvent(event: OpenDoujinEventEvent) {
+  send("open_doujin_event", openDoujinEventParams(event));
 }
 
 export function trackReportIssue(event: ReportIssueEvent) {
