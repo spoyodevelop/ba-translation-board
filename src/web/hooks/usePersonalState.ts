@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { FavoriteArtist } from "../../promo/favoriteArtists.ts";
 import { createPersonalStateStore, personalKeys } from "../personalState.ts";
 import type { FollowedArtist } from "../personalState.ts";
 
@@ -6,6 +7,7 @@ export function usePersonalState() {
   const [visits, setVisits] = useState(new Set<string>());
   const currentVisits = useRef(visits);
   const [followedArtists, setFollowedArtists] = useState<FollowedArtist[]>([]);
+  const [favoritePromoArtists, setFavoritePromoArtists] = useState<FavoriteArtist[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     function refresh() {
@@ -23,6 +25,13 @@ export function usePersonalState() {
         );
       } catch {
         errors.push("팔로우한 작가를 불러오지 못했어요.");
+      }
+      try {
+        setFavoritePromoArtists(
+          createPersonalStateStore(localStorage).readFavoritePromoArtists(),
+        );
+      } catch {
+        errors.push("관심 작가를 불러오지 못했어요.");
       }
       setError(errors.join(" ") || null);
     }
@@ -64,9 +73,29 @@ export function usePersonalState() {
   function unfollow(key: string) {
     changeFollow((store) => store.unfollow(key));
   }
+  function changeFavorites(
+    change: (store: ReturnType<typeof createPersonalStateStore>) => FavoriteArtist[],
+  ) {
+    try {
+      setFavoritePromoArtists(change(createPersonalStateStore(localStorage)));
+    } catch {
+      setError(
+        "관심 작가를 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.",
+      );
+    }
+  }
+  function addFavoritePromoArtist(artist: FavoriteArtist) {
+    changeFavorites((store) => store.addFavoritePromoArtist(artist));
+  }
+  function removeFavoritePromoArtist(artist: FavoriteArtist) {
+    changeFavorites((store) => store.removeFavoritePromoArtist(artist));
+  }
   return {
     visits,
     followedArtists,
+    favoritePromoArtists,
+    addFavoritePromoArtist,
+    removeFavoritePromoArtist,
     markVisited,
     follow,
     unfollow,

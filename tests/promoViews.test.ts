@@ -15,7 +15,7 @@ const promo = (id: string, extra: Partial<Promo>): Promo => ({
   ...extra,
 });
 const summary = (promos: Promo[]) =>
-  promoViews(promos, now).map((view) => [view.id, view.promos.map((item) => item.id)]);
+  promoViews(promos, now, () => false).map((view) => [view.id, view.promos.map((item) => item.id)]);
 
 test("통판은 마감과 상관없이 받은 순서 그대로 보여 주고 끝난 통판은 뺀다", () => {
   const views = summary([
@@ -36,6 +36,13 @@ test("다가오는 행사만 부스 번호 순서로 묶고 빈 보기는 만들
     promo("지난 행사", at("comicworld-2026-12", "AG11")),
   ]);
   assert.deepEqual(views.slice(1), [["comicworld-341", ["B", "C", "번호 없음"]]]);
+});
+
+test("관심 작가는 전체 바로 뒤에 두고 없으면 만들지 않는다", () => {
+  const promos = [promo("a", {}), promo("b", {})];
+  const ids = promoViews(promos, now, (item) => item.id === "b").map((view) => view.id);
+  assert.deepEqual(ids, ["all", "favorite"]);
+  assert.deepEqual(summary(promos), [["all", ["a", "b"]]]);
 });
 
 test("같은 홍보는 한 페이지에서 처음 나온 글에만 붙인다", () => {

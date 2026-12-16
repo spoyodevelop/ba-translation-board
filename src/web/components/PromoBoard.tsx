@@ -10,17 +10,26 @@ import { PromoGrid } from "./PromoGrid";
 export function PromoBoard({
   promos,
   selectedId,
+  isFavorite,
+  onToggleFavorite,
   onSelectView,
   onOpenPromo,
 }: {
   promos: Promo[];
   selectedId: string | null;
+  isFavorite: (promo: Promo) => boolean;
+  onToggleFavorite: (promo: Promo) => void;
   onSelectView: (event: PromoFilterEvent) => void;
   onOpenPromo: (event: OpenPromoEvent) => void;
 }) {
   const [viewId, setViewId] = useState("all");
-  const views = useMemo(() => promoViews(promos, Date.now()), [promos]);
+  const views = useMemo(
+    () => promoViews(promos, Date.now(), isFavorite),
+    [promos, isFavorite],
+  );
   const view = views.find((candidate) => candidate.id === viewId) ?? views[0];
+  // 마지막 관심 작가를 해제하면 보기가 사라진다. 고른 값이 남으면 다음에 ☆를 누를 때 그 보기로 튄다.
+  if (view.id !== viewId) setViewId(view.id);
   function selectView(next: PromoView) {
     if (next === view) return;
     setViewId(next.id);
@@ -45,8 +54,11 @@ export function PromoBoard({
         확인해 주세요.
       </Notice>
       <PromoGrid
+        key={view.id}
         promos={view.promos}
         selectedId={selectedId}
+        isFavorite={isFavorite}
+        onToggleFavorite={onToggleFavorite}
         onOpenPromo={(opened) => onOpenPromo({ ...opened, view: view.id })}
       />
     </>

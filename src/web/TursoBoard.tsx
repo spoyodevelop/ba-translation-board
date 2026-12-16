@@ -103,6 +103,7 @@ export function TursoBoard() {
     return (
       <PromoPage
         search={search}
+        personal={personal}
         onSelectTab={(tab) => navigateSearch((current) => searchForTab(current, tab))}
         onOpenRecap={openRecap}
       />

@@ -115,7 +115,7 @@ export function badgeFilterParams(event: BadgeFilterEvent) {
   };
 }
 
-// 홍보 탭에서 고른 보기다. 보기 ID는 전체·통판·공개된 행사 이름뿐이라 그대로 보낸다.
+// 홍보 탭에서 고른 보기다. 보기 ID는 전체·관심 작가·통판·공개된 행사뿐이라 그대로 보낸다.
 export type PromoFilterEvent = { view: string; promoCount: number };
 
 export function promoFilterParams(event: PromoFilterEvent) {
@@ -141,6 +141,13 @@ export function openPromoParams(event: OpenPromoEvent) {
     post_source: event.source,
     list_position: event.position,
   };
+}
+
+// 홍보의 관심 작가도 팔로우처럼 누구인지 보내지 않는다. 기능을 쓰는지만 본다.
+export type FavoritePromoArtistEvent = { action: "add" | "remove" };
+
+export function favoritePromoArtistParams(event: FavoritePromoArtistEvent) {
+  return { action: event.action };
 }
 
 // 창작 글에 붙은 홍보를 눌러 홍보 탭으로 넘어간 것이다. 어느 작가의 홍보인지는 보내지 않는다.
@@ -218,6 +225,10 @@ export function trackPromoFilter(event: PromoFilterEvent) {
 
 export function trackOpenPromo(event: OpenPromoEvent) {
   send("open_promo", openPromoParams(event));
+}
+
+export function trackFavoritePromoArtist(event: FavoritePromoArtistEvent) {
+  send("favorite_promo_artist", favoritePromoArtistParams(event));
 }
 
 export function trackOpenPromoCard(event: OpenPromoCardEvent) {

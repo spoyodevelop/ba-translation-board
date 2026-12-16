@@ -26,7 +26,11 @@ function byBooth(a: Promo, b: Promo): number {
   return first.localeCompare(second);
 }
 
-export function promoViews(promos: Promo[], now: number): PromoView[] {
+export function promoViews(
+  promos: Promo[],
+  now: number,
+  isFavorite: (promo: Promo) => boolean,
+): PromoView[] {
   const eventViews = upcomingEvents(now)
     .sort((a, b) => daysUntilEvent(a, now)! - daysUntilEvent(b, now)!)
     .map((event) => ({
@@ -35,6 +39,7 @@ export function promoViews(promos: Promo[], now: number): PromoView[] {
       promos: promos.filter((promo) => promo.event?.eventId === event.id).sort(byBooth),
     }));
   const views: PromoView[] = [
+    { id: "favorite", label: "관심 작가", promos: promos.filter(isFavorite) },
     { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenMailOrder(now)) },
     ...eventViews,
   ];
