@@ -162,6 +162,8 @@ export const characters: Character[] = [
   { id: "kanon", name: "카논", familyName: "쿠온지", school: "wildhunt" },
   { id: "sayo", name: "사요", familyName: "코시로", school: "wildhunt" },
   { id: "rana", name: "라나", familyName: "후루하타", school: "redwinter" },
+  { id: "mami", name: "마미", familyName: "마카베", school: "trinity" },
+  { id: "ikumi", name: "이쿠미", familyName: "히다", school: "trinity" },
   { id: "arona", name: "아로나", familyName: null, school: "schale" },
   { id: "plana", name: "프라나", familyName: null, school: "schale" },
   { id: "sora", name: "소라", familyName: null, school: "schale" },
