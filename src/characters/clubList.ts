@@ -22,4 +22,5 @@ export const clubs: Club[] = [
   { id: "seminar", name: "세미나", texts: ["세미나"] },
   { id: "cleaning-and-clearing", name: "C&C", texts: ["c&c"] },
   { id: "school-lunch", name: "급양부", texts: ["급양부"] },
+  { id: "gardening", name: "원예부", texts: ["원예부"] },
 ];

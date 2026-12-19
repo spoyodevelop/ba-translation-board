@@ -26,6 +26,8 @@ test("longer names win over names inside them", () => {
   assert.deepEqual(match("핫산) 같이 장보는 이치카와 미카"), ["ichika", "mika"]);
   assert.deepEqual(match("핫산) 쿠루미는 스고이쟈나이!"), ["kurumi"]);
   assert.deepEqual(match("핫산) 달맞이를 준비하는 프라나"), ["plana"]);
+  assert.deepEqual(match("핫산) 아마미 노도카의 천체관측"), ["nodoka"]);
+  assert.deepEqual(match("핫산) 꼬마미카"), ["mika"]);
 });
 
 test("a short name still matches beside a longer one", () => {
@@ -78,6 +80,8 @@ test("new students not yet on mollulog are listed", () => {
   assert.deepEqual(match("번역) 우루와시 마나미와 예술"), ["manami"]);
   assert.deepEqual(match("마나미 우라라 헤일로 모작"), ["manami", "urara"]);
   assert.deepEqual(match("키라라 그림"), ["kirara"]);
+  assert.deepEqual(match("핫산) 마카베 마미와 히다 이쿠미"), ["mami", "ikumi"]);
+  assert.deepEqual(match("원예부 이쿠미랑 마미 그림"), ["ikumi", "mami"]);
 });
 
 test("each character appears once in title order", () => {
@@ -131,6 +135,10 @@ test("characters and clubs in one title are both found", () => {
   assert.deepEqual(matchBadges("핫산) 엔지니어부의 새 발명품을 테스트하는 게임개발부와 유즈"), {
     characterIds: ["yuzu"],
     clubIds: ["game-development"],
+  });
+  assert.deepEqual(matchBadges("핫산) 원예부의 마미와 이쿠미"), {
+    characterIds: ["mami", "ikumi"],
+    clubIds: ["gardening"],
   });
 });
 
