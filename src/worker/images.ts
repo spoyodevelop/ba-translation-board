@@ -6,6 +6,7 @@ import { SourceRequestError } from "../sources/requestError.ts";
 import { imageUrlExpiresAt } from "../shared/sites.ts";
 import type { WorkerRepositories } from "../database/repositories.ts";
 import type { ImageDownloader } from "./imageDownload.ts";
+import { deferBlockedRequests } from "./requestCooldown.ts";
 import { fingerprintNodeImage } from "./fingerprint.ts";
 
 const imageCacheTtlMs = 4 * 24 * 60 * 60_000;
@@ -97,8 +98,7 @@ export function createNodeImageCollector(deps: {
                 error instanceof Error ? error.message : String(error),
                 signal.aborted ? "timeout" : "invalid-response",
               );
-        if (detail.status === 429)
-          await state.deferRequests("images", now() + detail.retryAfterMs);
+        await deferBlockedRequests(state, "images", detail, now());
         // 쿨다운·주소 갱신 실패는 요청을 보내지 않았고, 비교 시간 초과는 우리가 끊은 것이다.
         // 404는 호스트가 응답한 것이라 장애가 아니다.
         const hostFailed =

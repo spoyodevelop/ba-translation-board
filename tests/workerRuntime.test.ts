@@ -452,10 +452,11 @@ test("the image collector reports only downloads it actually sent to the image h
     const bytes = await image();
     const reported: string[] = [];
     let status = 200;
+    let clock = time;
     const controller = new AbortController();
     const images = createNodeImageCollector({
       repositories: db,
-      now: () => time,
+      now: () => clock,
       download: async (url, signal) => {
         if (url.endsWith("/aborted")) {
           // 비교 시간 예산이 다운로드 도중 끝난 경우다.
@@ -490,6 +491,11 @@ test("the image collector reports only downloads it actually sent to the image h
     await lookup(2);
     status = 403;
     await lookup(3);
+    // 막히면 20분 동안 다른 글의 이미지도 요청하지 않는다.
+    clock += 20 * 60_000 - 1;
+    await lookup(3);
+    await lookup(7);
+    clock += 1;
     await lookup(4, "aborted", controller.signal);
     status = 429;
     await lookup(5);
@@ -2146,5 +2152,50 @@ test("a blocked DC body pauses only DC bodies for twenty minutes and leaves the 
     await collect();
     assert.deepEqual(await waiting(), []);
     assert.equal((await db.grouping.listMatches()).length, 2);
+  });
+});
+
+test("a blocked Arca body is requested once, does not fail the job and leaves DC bodies running", async () => {
+  await database(async (client, db) => {
+    let arcaBodies = 0;
+    const events: string[] = [];
+    await db.posts.upsert([post("arca", 1), post("arca", 4), post("dc", 2)]);
+    for (const entry of await db.state.list())
+      await db.state.saveCollection({ ...entry, historyBackfilled: true });
+    const runtime = createWorkerRuntime({
+      boards: ["translation"],
+      loadCreativeAliases: noAliases,
+      evaluateTitles: rejectTitlePairs,
+      client,
+      now: () => time,
+      sleep: async () => {},
+      log: (entry) => events.push(entry.event),
+      arca: {
+        request: async () =>
+          new Response(
+            `<div class="list-table"><a class="vrow column" href="/b/bluearchive/1"><span class="title">같은 번역</span><time datetime="${post("arca", 1).publishedAt}"></time></a></div>`,
+          ),
+        fetchBody: async () => {
+          arcaBodies++;
+          throw new SourceRequestError("차단 안내", "blocked", 200);
+        },
+      },
+      request: async () =>
+        new Response(
+          '<div class="write_div"><a href="https://x.com/a/status/123">출처</a></div>',
+        ),
+    });
+    const job = await db.jobs.enqueue(
+      { type: "collect", board: "translation", source: "arca" },
+      time,
+    );
+    await runtime.runOne(new AbortController().signal);
+    assert.equal((await db.jobs.get(job.id))?.state, "completed");
+    assert.equal(arcaBodies, 1);
+    assert.equal(events.filter((event) => event === "grouping-deferred").length, 2);
+    assert.deepEqual(
+      (await db.posts.findUnprocessed(0, NODE_GROUPING_VERSION, 10)).map((entry) => entry.id).sort(),
+      ["arca-1", "arca-4"],
+    );
   });
 });
