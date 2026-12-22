@@ -392,6 +392,27 @@ test("403 pauses listing requests for twenty minutes across restarts and resumes
   });
 });
 
+test("a block page served as a normal listing response also pauses listing requests for twenty minutes", async () => {
+  await withDatabase(async (db) => {
+    const time = 1_800_000_000_000;
+    let calls = 0;
+    const collector = createNodePostCollector({
+      repositories: db,
+      board: translation,
+      now: () => time,
+      sleep: async () => {},
+      remote: createRemoteCollector(async () => {
+        calls++;
+        return new Response("<title>Just a moment...</title>");
+      }),
+    });
+    await assert.rejects(collector.collect("dc"), /차단 안내/);
+    assert.equal(await db.state.nextRequestAt("dc-list"), time + 20 * 60_000);
+    await assert.rejects(collector.collect("dc"), /대기 중/);
+    assert.equal(calls, 1);
+  });
+});
+
 test("Node source collector uses domain caches across restarts and does not cache 404 failures", async () => {
   await withDatabase(async (db, url) => {
     let time = 1_800_000_000_000;

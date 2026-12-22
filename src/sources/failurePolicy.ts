@@ -3,6 +3,8 @@ import type { SiteAdapter } from "./siteAdapters.ts";
 
 type BodyRetryPolicy = Pick<SiteAdapter["body"], "maxAttempts" | "retryPauseMs">;
 
+// 막힌 곳에 바로 다시 보내도 풀리지 않고 차단만 길어질 수 있어, 목록·본문·이미지 모두 이만큼 쉰다.
+export const blockedCooldownMs = 20 * 60_000;
 const defaultErrorPauseMs = 10_000;
 const retryableKinds = [
   "network",

@@ -4,10 +4,10 @@ import type { WorkerRepositories } from "../database/repositories.ts";
 import type { RequestScope } from "../database/types";
 import type { createRemoteCollector } from "./remote.ts";
 import { SourceRequestError } from "../sources/requestError.ts";
+import { blockedCooldownMs, isBlockedResponse } from "../sources/failurePolicy.ts";
 import { siteAdapters } from "../sources/siteAdapters.ts";
 
 const maxCollectionPages = 10;
-const forbiddenListCooldownMs = 20 * 60_000;
 
 type Dependencies = {
   repositories: WorkerRepositories;
@@ -25,7 +25,7 @@ export async function deferBlockedList(
   now: number,
 ) {
   if (!(error instanceof SourceRequestError)) return;
-  if (error.status === 403) await state.deferRequests(scope, now + forbiddenListCooldownMs);
+  if (isBlockedResponse(error)) await state.deferRequests(scope, now + blockedCooldownMs);
   if (error.status === 429) await state.deferRequests(scope, now + error.retryAfterMs);
 }
 
