@@ -29,6 +29,8 @@ export type SiteAdapter = {
 };
 
 const defaultRetryPauseMs = 10_000;
+// 본문은 사이트마다 한 번에 한 글씩, 성공한 요청 사이에도 1초를 쉰다. 밀린 글이 많아도 1초에 한 번을 넘지 않는다.
+const bodyRequestPauseMs = 1000;
 const dcInitialRetryPauseMs = 1000;
 const dcMaxRetryBackoffExponent = 2;
 
@@ -42,9 +44,8 @@ export const siteAdapters: Record<Source, SiteAdapter> = {
         parseArcaPosts(html).map((post) => ({ ...post, authorId: null })),
     },
     body: {
-      // 아카는 한 번에 한 글씩 보내고, 성공한 요청 사이의 쉬는 시간만 줄인다.
       batchSize: 1,
-      batchPauseMs: 200,
+      batchPauseMs: bodyRequestPauseMs,
       maxAttempts: 2,
       requestUrl: arcaAppArticleUrl,
       read(text, post, status) {
@@ -81,8 +82,8 @@ export const siteAdapters: Record<Source, SiteAdapter> = {
       parse: parseDcListing,
     },
     body: {
-      batchSize: 5,
-      batchPauseMs: 50,
+      batchSize: 1,
+      batchPauseMs: bodyRequestPauseMs,
       maxAttempts: 4,
       requestUrl: (sourceId) => siteAddresses.dc.postUrl(sourceId),
       read(text, _post, status) {

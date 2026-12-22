@@ -1836,7 +1836,8 @@ test("Arca events coalesce, survive a running job and respect cooldown", async (
       log: () => {},
     });
     const arcaState = await translationState(db, "arca");
-    await db.state.saveCollection({ ...arcaState, lastAttemptAt: clock });
+    // 정기 수집 차례는 아니고, 알림 수집의 최소 간격은 지났다.
+    await db.state.saveCollection({ ...arcaState, lastAttemptAt: clock - 60_000 });
     await runtime.schedule();
     assert.deepEqual(
       (await db.jobs.list()).map((job) => job.request),
@@ -1880,6 +1881,71 @@ test("Arca events coalesce, survive a running job and respect cooldown", async (
     assert.equal((await db.jobs.list()).length, 3);
     await runtime.schedule();
     assert.equal((await db.jobs.list()).length, 3);
+  });
+});
+
+test("an Arca event waits for every Arca job to finish and a minute since the last list before collecting once", async () => {
+  await database(async (client, db) => {
+    let clock = time;
+    const runtime = createWorkerRuntime({
+      boards: ["translation", "creative"],
+      loadCreativeAliases: noAliases,
+      evaluateTitles: rejectTitlePairs,
+      client,
+      now: () => clock,
+      log: () => {},
+    });
+    for (const state of await db.state.list())
+      await db.state.saveCollection({ ...state, lastAttemptAt: clock });
+    const arcaJobs = async () =>
+      (await db.jobs.list(100)).filter(
+        (job) => job.request.type === "collect" && job.request.source === "arca",
+      );
+    async function finishNext() {
+      const job = (await db.jobs.claim("test", clock, 60_000))!;
+      await db.jobs.complete(
+        { jobId: job.id, token: job.leaseToken! },
+        { collectedCount: 0, comparedCount: 0, groupedCount: 0 },
+        clock,
+      );
+    }
+
+    // 번역 수집이 재시도를 기다리는 동안 창작만 먼저 끝나도, 창작을 몇 초마다 다시 넣지 않는다.
+    clock += 60_000;
+    await db.jobs.enqueue({ type: "collect", board: "translation", source: "arca" }, clock);
+    const retrying = (await db.jobs.claim("test", clock, 60_000))!;
+    await db.jobs.fail(
+      { jobId: retrying.id, token: retrying.leaseToken! },
+      "temporary",
+      clock,
+      clock + 30_000,
+    );
+    runtime.requestArcaCollection();
+    for (let tick = 0; tick < 10; tick++) {
+      clock += 3000;
+      await runtime.schedule();
+    }
+    assert.equal((await arcaJobs()).length, 1);
+
+    // 남은 작업이 끝나면 알림 한 번에 board마다 한 번씩만 읽는다.
+    await finishNext();
+    await runtime.schedule();
+    assert.equal((await arcaJobs()).filter((job) => job.state === "queued").length, 2);
+    await finishNext();
+    await finishNext();
+    await runtime.schedule();
+    assert.equal((await arcaJobs()).length, 3);
+
+    // 마지막으로 읽은 지 1분이 지나기 전의 알림은 1분이 될 때까지 기다린다.
+    for (const state of await db.state.list())
+      if (state.source === "arca") await db.state.saveCollection({ ...state, lastAttemptAt: clock });
+    runtime.requestArcaCollection();
+    clock += 60_000 - 1;
+    await runtime.schedule();
+    assert.equal((await arcaJobs()).length, 3);
+    clock += 1;
+    await runtime.schedule();
+    assert.equal((await arcaJobs()).length, 5);
   });
 });
 

@@ -38,6 +38,8 @@ import type { openDcBrowser } from "./dcBrowser.ts";
 
 const collectionIntervalMs = 10 * 60_000;
 const arcaEventDebounceMs = 1500;
+// 새 글 알림이 잦아도 같은 아카 목록은 이 간격보다 자주 읽지 않는다. 남은 글은 다음 알림이나 정기 수집이 가져온다.
+const arcaEventMinIntervalMs = 60_000;
 const jobLeaseMs = 60_000;
 const leaseRenewalIntervalMs = 10_000;
 const recentGroupingLimit = 20;
@@ -300,6 +302,22 @@ export function createWorkerRuntime(deps: {
     shutdown.throwIfAborted();
   }
 
+  // 알림으로 아카 목록을 다시 읽어도 되는지 정한다. 아카 작업이 남아 있으면 끝난 뒤 한 번만 읽는다.
+  // board마다 따로 넣으면 먼저 끝난 board만 몇 초마다 다시 들어가 같은 목록을 계속 읽는다.
+  async function arcaEventCollectionReady(): Promise<boolean> {
+    if ((await collectionState.nextRequestAt("arca-list")) > now()) return false;
+    for (const board of deps.boards) {
+      const active = await jobs.findActive({ type: "collect", board, source: "arca" });
+      if (active) return false;
+    }
+    const states = await collectionState.list();
+    return states.every((state) => {
+      const watched = state.source === "arca" && deps.boards.includes(state.board);
+      if (!watched || state.lastAttemptAt === null) return true;
+      return now() - state.lastAttemptAt >= arcaEventMinIntervalMs;
+    });
+  }
+
   return {
     requestArcaCollection() {
       if (arcaRequestedAt === null) arcaRequestedAt = now();
@@ -316,22 +334,12 @@ export function createWorkerRuntime(deps: {
       const arcaDue =
         arcaRequestedAt !== null &&
         now() - arcaRequestedAt >= arcaEventDebounceMs;
-      if (arcaDue) {
-        const cooldown = await collectionState.nextRequestAt("arca-list");
-        if (cooldown <= now()) {
-          // 아카 새 글 알림은 브라우저가 연 목록의 카테고리(번역) 글에만 온다. 창작 글은 정기 수집으로 들어오고,
-          // 번역 알림 때 켜진 board를 모두 수집해 창작 반영도 앞당긴다. 창작은 글이 잦아 알림을 붙이면 요청이 얼마나 늘지 몰라 아직 붙이지 않았다.
-          let allQueued = true;
-          for (const board of deps.boards) {
-            const job = await jobs.enqueue(
-              { type: "collect", board, source: "arca" },
-              now(),
-            );
-            if (job.state !== "queued" || job.attempts !== 0) allQueued = false;
-          }
-          // 실행 중 도착한 이벤트는 작업이 끝난 뒤 다음 수집으로 넘긴다.
-          if (allQueued) arcaRequestedAt = null;
-        }
+      if (arcaDue && (await arcaEventCollectionReady())) {
+        // 아카 새 글 알림은 브라우저가 연 목록의 카테고리(번역) 글에만 온다. 창작 글은 정기 수집으로 들어오고,
+        // 번역 알림 때 켜진 board를 모두 수집해 창작 반영도 앞당긴다. 창작은 글이 잦아 알림을 붙이면 요청이 얼마나 늘지 몰라 아직 붙이지 않았다.
+        for (const board of deps.boards)
+          await jobs.enqueue({ type: "collect", board, source: "arca" }, now());
+        arcaRequestedAt = null;
       }
       const states = await collectionState.list();
       for (const state of states) {
