@@ -27,6 +27,11 @@ export function toSourceRequestError(error: unknown): SourceRequestError {
   return new SourceRequestError(message, isTimeout ? "timeout" : "network");
 }
 
+// 사이트가 요청을 막았다는 응답이다.
+export function isBlockedResponse(detail: SourceRequestError): boolean {
+  return detail.kind === "blocked" || detail.status === 403;
+}
+
 function isRetryable(detail: SourceRequestError): boolean {
   const isRetryableHttp =
     detail.kind === "http" &&
@@ -58,10 +63,7 @@ export function decideFailure(
   const detail = toSourceRequestError(error);
   const retryable = isRetryable(detail);
   const isLastAttempt = attempt >= policy.maxAttempts;
-  const isBlocked =
-    detail.kind === "blocked" ||
-    detail.kind === "cooldown" ||
-    detail.status === 403;
+  const isBlocked = detail.kind === "cooldown" || isBlockedResponse(detail);
   return {
     detail,
     pauseMs: errorPauseMs(detail, policy, attempt),

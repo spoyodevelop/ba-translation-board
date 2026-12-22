@@ -1,7 +1,7 @@
 import type { Source } from "../shared/post.ts";
 import { siteAdapters } from "../sources/siteAdapters.ts";
 import { SourceRequestError } from "../sources/requestError.ts";
-import { toSourceRequestError } from "../sources/failurePolicy.ts";
+import { isBlockedResponse, toSourceRequestError } from "../sources/failurePolicy.ts";
 
 type SourcePost = { source: Source };
 type FetchBody<P extends SourcePost> = (post: P) => Promise<string>;
@@ -31,8 +31,7 @@ export function createBodyGate(deps: {
         const detail = toSourceRequestError(error);
         // 404는 사이트가 직접 답한 것이라 막힌 상태가 아니다.
         if (detail.status === 404) deps.onReached(source);
-        const isBlocked = detail.kind === "blocked" || detail.status === 403;
-        if (!isBlocked || blockedCooldownMs === 0) throw error;
+        if (!isBlockedResponse(detail) || blockedCooldownMs === 0) throw error;
         closedUntil.set(source, deps.now() + blockedCooldownMs);
         deps.onBlocked(source, detail);
         throw new SourceRequestError(detail.message, "cooldown", detail.status);
