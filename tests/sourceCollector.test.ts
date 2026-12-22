@@ -52,7 +52,7 @@ function harness(fetchBody: (post: Post) => Promise<string>) {
   return { collector, waits, stored, calls: () => calls };
 }
 
-test("DC runs five at a time, waits between batches and reuses cache across queued callers", async () => {
+test("DC runs one at a time, waits a second between requests and reuses cache across queued callers", async () => {
   let active = 0;
   let peak = 0;
   let calls = 0;
@@ -72,8 +72,8 @@ test("DC runs five at a time, waits between batches and reuses cache across queu
   assert.equal(Object.keys(first).length, 10);
   assert.deepEqual(first, second);
   assert.equal(calls, 10);
-  assert.equal(peak, 5);
-  assert.deepEqual(h.waits, [50]);
+  assert.equal(peak, 1);
+  assert.deepEqual(h.waits, Array(9).fill(1000));
 });
 
 test("DC failures retry three times with exponential backoff and are never cached", async () => {
@@ -89,19 +89,19 @@ test("DC failures retry three times with exponential backoff and are never cache
   assert.deepEqual(h.waits, [1000, 2000, 4000]);
 });
 
-test("HTTP 403 stops subsequent batches without caching failures", async () => {
+test("HTTP 403 stops subsequent requests without caching failures", async () => {
   const blocked = harness(async () => {
     throw new SourceRequestError("HTTP 403", "http", 403);
   });
   const results = await blocked.collector.lookup(
     Array.from({ length: 10 }, (_, i) => post(i + 1)),
   );
-  assert.equal(blocked.calls(), 5);
+  assert.equal(blocked.calls(), 1);
   assert.equal(Object.keys(results).length, 10);
   assert.equal(blocked.stored.size, 0);
 });
 
-test("Arca requests are serial with a 200ms pause and articles without sources can be cached", async () => {
+test("Arca requests are serial with a one-second pause and articles without sources can be cached", async () => {
   let active = 0;
   const h = harness(async () => {
     active++;
@@ -113,10 +113,10 @@ test("Arca requests are serial with a 200ms pause and articles without sources c
   const result = await h.collector.lookup([post(1, "arca"), post(2, "arca")]);
   assert.equal(result["arca-1"].kind, "none");
   assert.equal(h.stored.size, 2);
-  assert.deepEqual(h.waits, [200]);
+  assert.deepEqual(h.waits, [1000]);
 });
 
-test("429 delays retry and later DC batches using Retry-After", async () => {
+test("429 delays retry and later DC requests using Retry-After", async () => {
   let attempts = 0;
   const h = harness(async (p) => {
     if (p.sourceId === "1" && attempts++ === 0) {
@@ -129,11 +129,11 @@ test("429 delays retry and later DC batches using Retry-After", async () => {
   );
   assert.equal(results["dc-1"].kind, "none");
   assert.equal(results["dc-6"].kind, "none");
-  assert.deepEqual(h.waits, [3000, 50]);
+  assert.deepEqual(h.waits, [3000, ...Array(5).fill(1000)]);
   assert.equal(h.calls(), 7);
 });
 
-test("long 429 cooldown stops remaining batches and survives queued calls", async () => {
+test("long 429 cooldown stops remaining requests and survives queued calls", async () => {
   let calls = 0;
   const h = harness(async () => {
     calls++;
@@ -144,7 +144,7 @@ test("long 429 cooldown stops remaining batches and survives queued calls", asyn
   );
   await h.collector.lookup([post(12)]);
   assert.equal(Object.keys(results).length, 11);
-  assert.equal(calls, 5);
+  assert.equal(calls, 1);
   assert.deepEqual(h.waits, []);
 });
 
@@ -212,5 +212,5 @@ test("404 skips caching and backoff while the next request batch continues", asy
   });
   assert.equal(results["dc-6"].kind, "found");
   assert.equal(h.stored.has("dc-1"), false);
-  assert.deepEqual(h.waits, [50]);
+  assert.deepEqual(h.waits, Array(5).fill(1000));
 });

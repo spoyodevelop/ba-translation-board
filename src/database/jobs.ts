@@ -155,6 +155,14 @@ export function createJobRepository(client: RepositoryClient) {
       );
       return jobFromRow(activeJobResult.rows[0]);
     },
+    // 대기 중이거나 실행 중인 같은 작업이다. 재시도를 기다리는 작업도 대기 중이다.
+    async findActive(request: JobRequest): Promise<WorkerJob | null> {
+      const result = await client.execute({
+        sql: findActiveJobSql,
+        args: [activeKey(request)],
+      });
+      return result.rows[0] ? jobFromRow(result.rows[0]) : null;
+    },
     async get(id: string): Promise<WorkerJob | null> {
       const result = await client.execute({
         sql: findJobByIdSql,
