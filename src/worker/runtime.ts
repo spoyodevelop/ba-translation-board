@@ -117,17 +117,11 @@ export function createWorkerRuntime(deps: {
     onReached: (source) => crashReports.bodyReached(source),
   });
   const promos = deps.promos && createPromoCollector(deps.promos);
+  // 브라우저를 받은 사이트의 요청만 브라우저로 보내고, 나머지는 Node에서 보낸다.
   const browserRequests = new Map<string, typeof fetch>();
-  if (deps.arca)
-    browserRequests.set(
-      new URL(siteAddresses.arca.origin).hostname,
-      deps.arca.request,
-    );
-  if (deps.dc)
-    browserRequests.set(
-      new URL(siteAddresses.dc.origin).hostname,
-      deps.dc.request,
-    );
+  for (const [source, browser] of [["arca", deps.arca], ["dc", deps.dc]] as const)
+    if (browser)
+      browserRequests.set(new URL(siteAddresses[source].origin).hostname, browser.request);
   const workerId = `${hostname()}:${process.pid}:${randomUUID()}`;
   let arcaRequestedAt: number | null = null;
   // 하루 한 번이면 충분하므로 마지막 정리 시각을 메모리에만 둔다. 재시작하면 한 번 더 정리할 뿐이다.
@@ -144,11 +138,8 @@ export function createWorkerRuntime(deps: {
     const request: typeof fetch = (input, init) => {
       const original = new Request(input, init);
       const options = { signal: AbortSignal.any([signal, original.signal]) };
-      const browserRequest = browserRequests.get(
-        new URL(original.url).hostname,
-      );
-      if (browserRequest) return browserRequest(original, options);
-      return base(original, options);
+      const send = browserRequests.get(new URL(original.url).hostname) ?? base;
+      return send(original, options);
     };
     const sleep = async (ms: number) => {
       if (deps.sleep) return deps.sleep(ms, signal);
