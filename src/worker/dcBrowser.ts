@@ -1,4 +1,4 @@
-import type { Browser, Page } from "puppeteer-core";
+import type { Browser } from "puppeteer-core";
 import { siteAddresses } from "../shared/sites.ts";
 import { createPageFetch } from "./pageFetch.ts";
 
@@ -15,20 +15,13 @@ export async function openDcBrowser(deps: { browser: Browser }) {
   // 한 창에 탭으로 두면 아카와 디시 중 하나가 숨겨진다. 아카는 숨으면 웹소켓 재연결을 멈추고,
   // 오래 숨은 탭은 Chrome이 얼리거나 버려 페이지 안 요청이 멈출 수 있으므로 둘 다 보이게 창을 따로 연다.
   const page = await deps.browser.newPage({ type: "window", background: true });
-  let opening: Promise<void> | null = null;
-
-  function onDcDocument(target: Page) {
-    return new URL(target.url()).origin === dcOrigin;
-  }
+  // 동시에 들어온 첫 요청들이 문서를 한 번만 열게 한다.
+  let opening: Promise<unknown> | null = null;
 
   async function ensureDocument() {
-    if (onDcDocument(page)) return;
+    if (new URL(page.url()).origin === dcOrigin) return;
     opening ||= page
-      .goto(dcDocumentUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: documentTimeoutMs,
-      })
-      .then(() => {})
+      .goto(dcDocumentUrl, { waitUntil: "domcontentloaded", timeout: documentTimeoutMs })
       .finally(() => {
         opening = null;
       });
