@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Sentry from "@sentry/node";
 import type { Source } from "../shared/post.ts";
+import type { ArtworkPlatform } from "../database/artists.ts";
 import type { JobRequest } from "../database/types";
 import { describeError } from "./describeError.ts";
 
@@ -20,6 +21,8 @@ const imageReportIntervalMs = 60 * 60_000;
 // 본문이 막히면 글이 보류될 뿐 작업은 성공하므로 jobFailed로 드러나지 않는다.
 // 20분마다 한 번 요청하므로 한 시간이면 네 번쯤 연달아 막힌 뒤다.
 const bodyEscalationMs = 60 * 60_000;
+// 작가 조회는 작업을 실패시키지 않아 로그에만 남는다. 하루에 몇 건뿐이라 하루 동안 성공이 없을 때만 알린다.
+const artistEscalationMs = 24 * 60 * 60_000;
 const fatalReportIntervalMs = 60 * 60_000;
 const fatalFlushTimeoutMs = 2000;
 // 시작 실패는 PM2가 10초마다 재시작하며 반복되므로 간격을 프로세스 밖 파일에 남긴다.
@@ -45,6 +48,9 @@ export type CrashReporter = {
   bodyBlocked(source: Source, error: unknown): void;
   // 본문 요청이 사이트에 닿았다.
   bodyReached(source: Source): void;
+  // 원작 작가를 묻는 요청이 실패했다. 성공 없이 오래 이어질 때 한 번만 알린다.
+  artistLookupFailed(platform: ArtworkPlatform, error: unknown): void;
+  artistLookupSucceeded(platform: ArtworkPlatform): void;
   // 프로세스를 끝내는 실패다. 종료 전에 전송을 기다린다.
   fatal(error: unknown): Promise<void>;
 };
@@ -58,6 +64,8 @@ export const noCrashReports: CrashReporter = {
   imageDownloadSucceeded() {},
   bodyBlocked() {},
   bodyReached() {},
+  artistLookupFailed() {},
+  artistLookupSucceeded() {},
   async fatal() {},
 };
 
@@ -75,6 +83,23 @@ function jobKey(request: JobRequest): string {
   if (request.type === "collect")
     return `${request.type}:${request.board}:${request.source}`;
   return `${request.type}:${request.board}`;
+}
+
+// 성공 없이 이어진 실패가 기준 시간을 넘으면 한 번만 알린다. 성공하면 처음부터 다시 센다.
+function createOutageWatch(escalationMs: number, now: () => number) {
+  const outages = new Map<string, { since: number; reported: boolean }>();
+  return {
+    shouldReport(key: string): boolean {
+      const outage = outages.get(key) ?? { since: now(), reported: false };
+      outages.set(key, outage);
+      if (outage.reported || now() - outage.since < escalationMs) return false;
+      outage.reported = true;
+      return true;
+    },
+    recovered(key: string) {
+      outages.delete(key);
+    },
+  };
 }
 
 type CrashSink = Pick<
@@ -132,7 +157,8 @@ export function createCrashReporter(
   const lastSentAt = new Map<string, number>();
   let loopFailingSince: number | null = null;
   let imageFailingSince: number | null = null;
-  const bodyBlocks = new Map<Source, { since: number; reported: boolean }>();
+  const bodyBlocks = createOutageWatch(bodyEscalationMs, now);
+  const artistFailures = createOutageWatch(artistEscalationMs, now);
   function due(key: string, intervalMs: number): boolean {
     const last = lastSentAt.get(key);
     if (last !== undefined && now() - last < intervalMs) return false;
@@ -189,10 +215,7 @@ export function createCrashReporter(
       imageFailingSince = null;
     },
     bodyBlocked(source, error) {
-      const block = bodyBlocks.get(source) ?? { since: now(), reported: false };
-      bodyBlocks.set(source, block);
-      if (block.reported || now() - block.since < bodyEscalationMs) return;
-      block.reported = true;
+      if (!bodyBlocks.shouldReport(source)) return;
       sink.captureException(error, {
         level: "error",
         fingerprint: ["body-blocked", source],
@@ -200,7 +223,18 @@ export function createCrashReporter(
       });
     },
     bodyReached(source) {
-      bodyBlocks.delete(source);
+      bodyBlocks.recovered(source);
+    },
+    artistLookupFailed(platform, error) {
+      if (!artistFailures.shouldReport(platform)) return;
+      sink.captureException(error, {
+        level: "error",
+        fingerprint: ["artist-lookup-failed", platform],
+        tags: { event: "artist-lookup-failed", platform },
+      });
+    },
+    artistLookupSucceeded(platform) {
+      artistFailures.recovered(platform);
     },
     async fatal(error) {
       const key = describeError(error);

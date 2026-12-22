@@ -145,6 +145,28 @@ test("a blocked body source alerts once after an hour and starts over once a req
   assert.equal(sent.length, 2);
 });
 
+test("artist lookups alert once after a day without any success, separately per site", () => {
+  let clock = 0;
+  const { sent, sink } = recordingSink();
+  const reports = createCrashReporter(sink, () => clock);
+  const hour = 60 * 60_000;
+  const fail = () => reports.artistLookupFailed("x", new Error("X 응답 200"));
+  fail();
+  clock += 23 * hour;
+  fail();
+  reports.artistLookupSucceeded("x");
+  fail();
+  clock += 23 * hour;
+  reports.artistLookupSucceeded("pixiv");
+  fail();
+  assert.deepEqual(sent, []);
+  clock += hour;
+  fail();
+  clock += 48 * hour;
+  fail();
+  assert.deepEqual(sent, ["error:artist-lookup-failed:X 응답 200"]);
+});
+
 test("fatal crash reports without a state file are not throttled and wait for delivery", async () => {
   const { sent, sink } = recordingSink();
   let flushed = 0;
