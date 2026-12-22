@@ -1593,6 +1593,52 @@ test("runtime collects metadata, caches sources and stores automatic edges witho
   });
 });
 
+test("DC list and article pages go through the DC browser while other hosts stay on Node", async () => {
+  await database(async (client, db) => {
+    for (const entry of await db.state.list())
+      await db.state.saveCollection({ ...entry, historyBackfilled: true });
+    const browserPaths: string[] = [];
+    const nodeHosts: string[] = [];
+    const runtime = createWorkerRuntime({
+      boards: ["translation"],
+      loadCreativeAliases: noAliases,
+      evaluateTitles: rejectTitlePairs,
+      client,
+      now: () => time,
+      sleep: async () => {},
+      log: () => {},
+      dc: {
+        request: async (input) => {
+          const url = new URL((input as Request).url);
+          browserPaths.push(url.pathname);
+          if (url.pathname.includes("list"))
+            return new Response(`<table><tr class="us-post" data-no="2"><td class="gall_subject">번역</td>
+        <td class="gall_tit"><a href="/mgallery/board/view/?id=projectmx&no=2">같은 번역</a></td><td class="gall_date" title="2026-10-03 08:59:00"></td></tr></table>`);
+          return new Response(
+            '<div class="write_div"><a href="https://www.pixiv.net/artworks/123">출처</a></div>',
+          );
+        },
+      },
+      request: async (input) => {
+        const url = new URL((input as Request).url);
+        nodeHosts.push(url.hostname);
+        if (url.href === "https://www.pixiv.net/ajax/illust/123")
+          return Response.json({ body: { userId: "7", userName: "작가" } });
+        return Response.json({ body: { social: {} } });
+      },
+    });
+    await db.jobs.enqueue({ type: "collect", board: "translation", source: "dc" }, time);
+    await runtime.runOne(new AbortController().signal);
+    assert.equal((await db.jobs.list())[0].state, "completed");
+    assert.deepEqual([...new Set(browserPaths)], [
+      "/mgallery/board/lists/",
+      "/mgallery/board/view/",
+    ]);
+    assert.equal(nodeHosts.includes("gall.dcinside.com"), false);
+    assert.equal(nodeHosts.includes("www.pixiv.net"), true);
+  });
+});
+
 test("artist resolver reads X handles without requests, caches pixiv profiles and stops at the first pixiv failure", async () => {
   await database(async (client, db) => {
     const target = post("dc", 1);

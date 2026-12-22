@@ -13,6 +13,9 @@ import { createNodeSourceCollector } from "../src/worker/sources.ts";
 import { createNodeImageCollector } from "../src/worker/images.ts";
 import { createImageDownloader } from "../src/worker/imageDownload.ts";
 import { startArcaBrowser } from "../src/worker/arcaBrowser.ts";
+import { openDcBrowser } from "../src/worker/dcBrowser.ts";
+import { openChromeSession } from "../src/worker/chromeSession.ts";
+import { siteAddresses } from "../src/shared/sites.ts";
 import { boardConfigs } from "../src/shared/boards.ts";
 
 const postsToCheck = 3;
@@ -21,31 +24,40 @@ const postsToCheck = 3;
 for (const source of ["arca", "dc"] as const) {
   test(`${source}: live listing, article collection and body image fingerprint`, async (t) => {
     const executablePath = process.env.ARCA_CHROME_EXECUTABLE;
-    if (source === "arca" && !executablePath) {
-      t.skip("아카 진단에는 ARCA_CHROME_EXECUTABLE이 필요합니다.");
+    if (!executablePath) {
+      t.skip("진단에는 ARCA_CHROME_EXECUTABLE이 필요합니다.");
       return;
     }
     const directory = await mkdtemp(join(tmpdir(), "board-live-worker-"));
     const client = openTursoDatabase({
       url: pathToFileURL(join(directory, "board.db")).href,
     });
-    let arca: Awaited<ReturnType<typeof startArcaBrowser>> | undefined;
+    let chrome: Awaited<ReturnType<typeof openChromeSession>> | undefined;
     try {
-      if (source === "arca")
+      chrome = await openChromeSession({ executablePath, onExit: () => {} });
+      // 운영 worker처럼 사이트 페이지 요청은 브라우저로, 이미지 요청은 Node로 보낸다.
+      let arca: Awaited<ReturnType<typeof startArcaBrowser>> | undefined;
+      let siteRequest: typeof fetch;
+      if (source === "arca") {
         arca = await startArcaBrowser({
-          executablePath: executablePath!,
+          browser: chrome.browser,
           initialBoard: boardConfigs.translation,
           onNewArticles: () => {},
-          onExit: () => {},
           log: () => {},
         });
+        siteRequest = arca.request;
+      } else {
+        const dc = await openDcBrowser({ browser: chrome.browser });
+        siteRequest = dc.request;
+      }
+      const siteHost = new URL(siteAddresses[source].origin).hostname;
       await migrateTursoDatabase(client);
       const repositories = createWorkerRepositories(client, "translation");
       const nodeRequest = createNodeRequest();
       const request: typeof fetch = (input, init) => {
         const original = new Request(input, init);
-        if (arca && new URL(original.url).hostname === "arca.live")
-          return arca.request(original);
+        if (new URL(original.url).hostname === siteHost)
+          return siteRequest(original);
         return nodeRequest(original);
       };
       const remote = createRemoteCollector(request);
@@ -118,7 +130,7 @@ for (const source of ["arca", "dc"] as const) {
       });
     } finally {
       try {
-        await arca?.close();
+        await chrome?.close();
       } finally {
         client.close();
         await rm(directory, { recursive: true, force: true });

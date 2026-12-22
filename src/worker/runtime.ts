@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { Client } from "@libsql/client";
 import type { Source } from "../shared/post.ts";
 import { boardConfigs } from "../shared/boards.ts";
-import { sources } from "../shared/sites.ts";
+import { siteAddresses, sources } from "../shared/sites.ts";
 import type { Board } from "../shared/boards.ts";
 import { createJobRepository } from "../database/jobs.ts";
 import { createWorkerStateRepository } from "../database/state.ts";
@@ -34,6 +34,7 @@ import { describeError } from "./describeError.ts";
 import { noCrashReports } from "./crashReports.ts";
 import type { CrashReporter } from "./crashReports.ts";
 import type { startArcaBrowser } from "./arcaBrowser.ts";
+import type { openDcBrowser } from "./dcBrowser.ts";
 
 const collectionIntervalMs = 10 * 60_000;
 const arcaEventDebounceMs = 1500;
@@ -64,6 +65,8 @@ export function createWorkerRuntime(deps: {
     Awaited<ReturnType<typeof startArcaBrowser>>,
     "request" | "fetchBody"
   >;
+  // 디시 목록·글 페이지 요청을 보낼 브라우저다. 이미지 서버는 브라우저 없이 받는다.
+  dc?: Awaited<ReturnType<typeof openDcBrowser>>;
   now?: () => number;
   // 원본 사이트에 보내는 요청 사이의 쉬는 시간이다. 테스트만 바꾼다.
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -114,6 +117,17 @@ export function createWorkerRuntime(deps: {
     onReached: (source) => crashReports.bodyReached(source),
   });
   const promos = deps.promos && createPromoCollector(deps.promos);
+  const browserRequests = new Map<string, typeof fetch>();
+  if (deps.arca)
+    browserRequests.set(
+      new URL(siteAddresses.arca.origin).hostname,
+      deps.arca.request,
+    );
+  if (deps.dc)
+    browserRequests.set(
+      new URL(siteAddresses.dc.origin).hostname,
+      deps.dc.request,
+    );
   const workerId = `${hostname()}:${process.pid}:${randomUUID()}`;
   let arcaRequestedAt: number | null = null;
   // 하루 한 번이면 충분하므로 마지막 정리 시각을 메모리에만 둔다. 재시작하면 한 번 더 정리할 뿐이다.
@@ -130,8 +144,10 @@ export function createWorkerRuntime(deps: {
     const request: typeof fetch = (input, init) => {
       const original = new Request(input, init);
       const options = { signal: AbortSignal.any([signal, original.signal]) };
-      if (deps.arca && new URL(original.url).hostname === "arca.live")
-        return deps.arca.request(original, options);
+      const browserRequest = browserRequests.get(
+        new URL(original.url).hostname,
+      );
+      if (browserRequest) return browserRequest(original, options);
       return base(original, options);
     };
     const sleep = async (ms: number) => {

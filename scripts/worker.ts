@@ -13,6 +13,8 @@ import { createWorkerRuntime } from "../src/worker/runtime.ts";
 import { createJevTitleEvaluator } from "../src/grouping/evaluateWithJev.ts";
 import type { WorkerLog } from "../src/worker/log.ts";
 import { startArcaBrowser } from "../src/worker/arcaBrowser.ts";
+import { openDcBrowser } from "../src/worker/dcBrowser.ts";
+import { openChromeSession } from "../src/worker/chromeSession.ts";
 import { createBlobPromoImages } from "../src/worker/promoImages.ts";
 import { promoListRefreshFromEnv } from "../src/worker/promoListCache.ts";
 import type { PromoServices } from "../src/worker/promos.ts";
@@ -205,26 +207,38 @@ async function runWithBrowser(
     console.log(JSON.stringify({ at: new Date().toISOString(), ...event }));
   let runtime: ReturnType<typeof createWorkerRuntime> | undefined;
   let browserExited = false;
-  const arca = await startArcaBrowser({
+  // 아카와 디시가 한 Chrome을 함께 쓴다. 종료 신호가 오면 브라우저를 닫아 시작 중인 페이지 대기도 끝낸다.
+  const chrome = await openChromeSession({
     executablePath,
-    initialBoard: boardConfigs.translation,
     profileDirectory: process.env.ARCA_CHROME_PROFILE_DIR,
-    signal,
-    onNewArticles: () => runtime?.requestArcaCollection(),
     onExit: () => {
       browserExited = true;
-      log({ event: "arca-browser-exited" });
+      log({ event: "chrome-exited" });
       stop();
     },
-    log,
   });
+  const closeOnAbort = () => {
+    void chrome.close().catch((error) =>
+      log({ event: "chrome-close-error", error: describeError(error) }),
+    );
+  };
+  signal.addEventListener("abort", closeOnAbort, { once: true });
   try {
     signal.throwIfAborted();
+    const arca = await startArcaBrowser({
+      browser: chrome.browser,
+      initialBoard: boardConfigs.translation,
+      signal,
+      onNewArticles: () => runtime?.requestArcaCollection(),
+      log,
+    });
+    const dc = await openDcBrowser({ browser: chrome.browser });
     runtime = createWorkerRuntime({
       client,
       boards: boardsFromEnv(process.env.WORKER_BOARDS),
       loadCreativeAliases,
       arca,
+      dc,
       log,
       evaluateTitles,
       crashReports,
@@ -236,7 +250,8 @@ async function runWithBrowser(
     if (command === "run-once") await runtime.runOne(signal);
     else await runWorkerLoop(runtime, signal, crashReports);
   } finally {
-    await arca.close();
+    signal.removeEventListener("abort", closeOnAbort);
+    await chrome.close();
     if (browserExited) process.exitCode = 1;
   }
 }
