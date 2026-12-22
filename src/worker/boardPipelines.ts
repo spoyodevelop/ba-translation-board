@@ -10,6 +10,7 @@ import { createImageDownloader } from "./imageDownload.ts";
 import { createNodeTitleMatcher } from "./titles.ts";
 import type { TitleEvaluator } from "../grouping/evaluateWithJev.ts";
 import { createNodeArtistResolver } from "./artists.ts";
+import type { ArtistLookupReports } from "./artists.ts";
 import { createNodeGrouper, NODE_GROUPING_VERSION } from "./grouping.ts";
 import {
   createCreativeGrouper,
@@ -52,6 +53,7 @@ export function createBoardPipelines(deps: {
   // 창작 작가 별칭이다. 사람이 운영 서버의 파일을 고치면 다음 작업부터 반영되도록 작업마다 읽는다.
   loadCreativeAliases: () => Promise<AliasStore>;
   imageDownloads?: { succeeded(): void; failed(error: unknown): void };
+  artistLookups?: ArtistLookupReports;
 }): Record<Board, BoardPipeline> {
   return {
     translation: {
@@ -97,6 +99,7 @@ export function createBoardPipelines(deps: {
             request: context.request,
             now: context.now,
             sleep: context.sleep,
+            lookups: deps.artistLookups,
           }).resolve(context.signal);
           context.log({ event: "artists-resolved", ...artists });
         } catch (error) {

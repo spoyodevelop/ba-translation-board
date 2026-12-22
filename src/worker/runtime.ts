@@ -103,6 +103,10 @@ export function createWorkerRuntime(deps: {
       succeeded: () => crashReports.imageDownloadSucceeded(),
       failed: (error) => crashReports.imageDownloadFailed(error),
     },
+    artistLookups: {
+      succeeded: (platform) => crashReports.artistLookupSucceeded(platform),
+      failed: (platform, error) => crashReports.artistLookupFailed(platform, error),
+    },
   });
   const bodyGate = createBodyGate({
     now,

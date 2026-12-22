@@ -1,3 +1,4 @@
+import { artistRetryIntervalMs } from "../src/database/artists.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -652,13 +653,14 @@ test("artist queue lists unresolved artworks newest first, retries failures thre
       { key: "pixiv:10", url: "https://www.pixiv.net/artworks/10" },
       { key: "x:30", url: "https://x.com/a/status/30" },
     ]);
+    let clock = 300;
     const pending = async (platform: "x" | "pixiv") =>
-      (await db.artists.listPending(platform, 10)).map((a) => a.originalId);
+      (await db.artists.listPending(platform, 10, clock)).map((a) => a.originalId);
     assert.deepEqual(await pending("pixiv"), ["10", "20"]);
     assert.deepEqual(await pending("x"), ["30"]);
     // 창작 board 글의 출처는 대상이 아니다.
     assert.deepEqual(
-      await createWorkerRepositories(client, "creative").artists.listPending("pixiv", 10),
+      await createWorkerRepositories(client, "creative").artists.listPending("pixiv", 10, clock),
       [],
     );
 
@@ -670,7 +672,10 @@ test("artist queue lists unresolved artworks newest first, retries failures thre
     assert.equal(await db.artists.readPixivProfile("8"), null);
     for (let attempt = 1; attempt <= 3; attempt++) {
       assert.deepEqual(await pending("pixiv"), ["20"]);
-      await db.artists.recordFailure("pixiv", "20", 300 + attempt);
+      await db.artists.recordFailure("pixiv", "20", clock);
+      clock += artistRetryIntervalMs - 1;
+      assert.deepEqual(await pending("pixiv"), []);
+      clock += 1;
     }
     assert.deepEqual(await pending("pixiv"), []);
     await assert.rejects(

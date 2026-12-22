@@ -21,6 +21,8 @@ export type ArtworkArtist = {
 
 // 같은 작품의 일시적 실패는 이 횟수까지만 다시 시도한다. 그 뒤로는 작가를 모르는 작품으로 둔다.
 export const maxArtistAttempts = 3;
+// 작업은 몇 분마다 돌므로 바로 다시 시도하면 잠깐의 장애에도 횟수를 다 쓴다.
+export const artistRetryIntervalMs = 6 * 60 * 60_000;
 
 export function createArtistRepository(client: RepositoryClient, board: Board) {
   return {
@@ -28,6 +30,7 @@ export function createArtistRepository(client: RepositoryClient, board: Board) {
     async listPending(
       platform: ArtworkPlatform,
       limit: number,
+      now: number,
     ): Promise<PendingArtwork[]> {
       const result = await client.execute({
         sql: `SELECT s.platform, s.original_id, MIN(s.url) AS url, COALESCE(a.attempts, 0) AS attempts
@@ -35,11 +38,11 @@ export function createArtistRepository(client: RepositoryClient, board: Board) {
           JOIN posts p ON p.id = s.post_id
           LEFT JOIN artwork_artists a ON a.platform = s.platform AND a.original_id = s.original_id
           WHERE p.board = ? AND s.platform = ?
-            AND (a.platform IS NULL OR (a.status = 'failed' AND a.attempts < ?))
+            AND (a.platform IS NULL OR (a.status = 'failed' AND a.attempts < ? AND a.checked_at <= ?))
           GROUP BY s.platform, s.original_id
           ORDER BY MAX(p.published_at) DESC, s.original_id
           LIMIT ?`,
-        args: [board, platform, maxArtistAttempts, limit],
+        args: [board, platform, maxArtistAttempts, now - artistRetryIntervalMs, limit],
       });
       return result.rows.map((row) => ({
         platform: row.platform as ArtworkPlatform,

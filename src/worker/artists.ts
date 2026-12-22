@@ -1,9 +1,10 @@
 import type { WorkerRepositories } from "../database/repositories.ts";
+import type { ArtworkPlatform } from "../database/artists.ts";
 import {
   PixivFormatError,
   parsePixivIllust,
   parsePixivProfileXHandle,
-  xHandleFromStatusRedirect,
+  parseXOembedHandle,
   xHandleFromStatusUrl,
 } from "../sources/originalArtists.ts";
 import { describeError } from "./describeError.ts";
@@ -20,6 +21,17 @@ const requestGapMs = 1000;
 // 요청이 실패했다(네트워크·차단·서버 오류). 작업 중단은 여기에 담지 않는다.
 class LookupRequestError extends Error {}
 
+function isPrivateTweetNotice(json: unknown): boolean {
+  const error = (json as { error?: unknown } | null)?.error;
+  return typeof error === "string" && /not authorized to see this status/i.test(error);
+}
+
+// 요청을 보내 얻은 결과만 알린다. 사이트의 조회 방법이 통째로 막혔는지 감시한다.
+export type ArtistLookupReports = {
+  succeeded(platform: ArtworkPlatform): void;
+  failed(platform: ArtworkPlatform, error: unknown): void;
+};
+
 export type ArtistRunResult = {
   xFound: number;
   xMissing: number;
@@ -35,6 +47,7 @@ export function createNodeArtistResolver(deps: {
   request: typeof fetch;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  lookups?: ArtistLookupReports;
 }) {
   const { artists } = deps.repositories;
   let requested = false;
@@ -75,21 +88,36 @@ export function createNodeArtistResolver(deps: {
     }
   }
 
-  // 계정명 없는 링크는 x.com이 로그인 없이도 작가 주소로 리다이렉트해 준다. 본문은 받지 않는다.
-  // 404는 지워졌거나 비공개인 트윗이다.
+  // 계정명 없는 링크는 X가 임베드용으로 공개한 oEmbed로 작가를 묻는다.
+  // `x.com/i/status/{id}`의 리다이렉트는 2026-12-19부터 계정명을 주지 않는다.
   async function lookupXHandle(statusId: string): Promise<string | "missing"> {
-    const response = await send(`https://x.com/i/status/${statusId}`, {
-      method: "HEAD",
-      redirect: "manual",
-    });
-    await response.body?.cancel();
-    if (response.status === 404) return "missing";
-    const location = response.headers.get("Location");
-    const redirected = response.status >= 300 && response.status < 400;
-    if (!redirected || !location)
-      throw new LookupRequestError(`X 응답 ${response.status}`);
-    const handle = xHandleFromStatusRedirect(location, statusId);
-    if (!handle) throw new LookupRequestError("X 리다이렉트에 계정명이 없습니다.");
+    const url = new URL("https://publish.x.com/oembed");
+    url.searchParams.set("omit_script", "1");
+    url.searchParams.set("url", `https://x.com/i/status/${statusId}`);
+    const response = await send(url.href, { headers: { Accept: "application/json" } });
+    if (response.status === 404) {
+      await response.body?.cancel();
+      // 지워진 트윗의 404는 일반 오류 페이지라 oEmbed가 없어져도 똑같이 보인다.
+      // 작가는 모르는 것으로 두되, 404만 이어지면 알 수 있게 실패로 알린다.
+      deps.lookups?.failed("x", new LookupRequestError("X 응답 404"));
+      return "missing";
+    }
+    let json: unknown = null;
+    try {
+      json = await response.json();
+    } catch {
+      signal.throwIfAborted();
+    }
+    // 같은 403이라도 이 안내가 있으면 차단이 아니라 비공개 트윗이다.
+    const isPrivate = response.status === 403 && isPrivateTweetNotice(json);
+    if (isPrivate) {
+      deps.lookups?.succeeded("x");
+      return "missing";
+    }
+    if (!response.ok) throw new LookupRequestError(`X 응답 ${response.status}`);
+    const handle = parseXOembedHandle(json, statusId);
+    if (!handle) throw new LookupRequestError("X 응답에 계정명이 없습니다.");
+    deps.lookups?.succeeded("x");
     return handle;
   }
 
@@ -113,7 +141,7 @@ export function createNodeArtistResolver(deps: {
 
   async function resolveX(result: ArtistRunResult) {
     let lookupsLeft = xLookupsPerRun;
-    for (const artwork of await artists.listPending("x", xArtworksPerRun)) {
+    for (const artwork of await artists.listPending("x", xArtworksPerRun, deps.now())) {
       const handle = xHandleFromStatusUrl(artwork.url);
       if (handle) {
         await saveX(artwork.originalId, handle, result);
@@ -128,6 +156,7 @@ export function createNodeArtistResolver(deps: {
       } catch (error) {
         if (!(error instanceof LookupRequestError)) throw error;
         await artists.recordFailure("x", artwork.originalId, deps.now());
+        deps.lookups?.failed("x", error);
         result.xError = describeError(error);
       }
     }
@@ -172,17 +201,23 @@ export function createNodeArtistResolver(deps: {
   }
 
   async function resolvePixiv(result: ArtistRunResult) {
-    const pending = await artists.listPending("pixiv", pixivArtworksPerRun);
+    const pending = await artists.listPending(
+      "pixiv",
+      pixivArtworksPerRun,
+      deps.now(),
+    );
     for (const artwork of pending) {
       signal.throwIfAborted();
       try {
         await resolvePixivArtwork(artwork.originalId, result);
+        deps.lookups?.succeeded("pixiv");
       } catch (error) {
         // 픽시브 요청·응답 문제만 작품의 실패로 센다. 작업 중단과 DB 오류는 작업이 처리한다.
         const pixivFailed =
           error instanceof LookupRequestError || error instanceof PixivFormatError;
         if (!pixivFailed) throw error;
         await artists.recordFailure("pixiv", artwork.originalId, deps.now());
+        deps.lookups?.failed("pixiv", error);
         result.pixivError = describeError(error);
         return;
       }

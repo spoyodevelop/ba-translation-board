@@ -16,15 +16,14 @@ export function xHandleFromStatusUrl(value: string): string | null {
   return readXHandle(match?.[1]);
 }
 
-// `x.com/i/status/{id}`가 리다이렉트한 주소(`/{계정}/status/{id}`)에서 계정명을 꺼낸다.
-// 다른 트윗으로 가는 주소는 받지 않는다.
-export function xHandleFromStatusRedirect(
-  location: string,
-  statusId: string,
-): string | null {
+// X oEmbed 응답의 트윗 주소(`https://x.com/{계정}/status/{id}`)에서 계정명을 꺼낸다.
+// 다른 트윗의 주소는 받지 않는다.
+export function parseXOembedHandle(json: unknown, statusId: string): string | null {
+  const value = (json as { url?: unknown } | null)?.url;
+  if (typeof value !== "string") return null;
   let url: URL;
   try {
-    url = new URL(location, "https://x.com");
+    url = new URL(value);
   } catch {
     return null;
   }

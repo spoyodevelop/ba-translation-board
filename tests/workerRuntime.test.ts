@@ -23,6 +23,7 @@ import {
   NODE_GROUPING_VERSION,
 } from "../src/worker/grouping.ts";
 import { createNodeTitleMatcher } from "../src/worker/titles.ts";
+import { artistRetryIntervalMs } from "../src/database/artists.ts";
 import { createNodeArtistResolver } from "../src/worker/artists.ts";
 import {
   createJevTitleEvaluator,
@@ -1614,17 +1615,18 @@ test("artist resolver reads X handles without requests, caches pixiv profiles an
     const requests: string[] = [];
     let sleeps = 0;
     let blocked = true;
+    let clock = time;
     const resolver = createNodeArtistResolver({
       repositories: db,
-      now: () => time,
+      now: () => clock,
       sleep: async () => {
         sleeps++;
       },
       request: async (input, init) => {
         const url = String(input);
-        requests.push(url.replace("https://www.pixiv.net/ajax/", "").replace("https://x.com/", "x:"));
+        requests.push(url.replace("https://www.pixiv.net/ajax/", "").replace(/^https:\/\/publish\.x\.com\/.*status%2F/, "x:"));
         // 지워진 트윗이다.
-        if (url === "https://x.com/i/status/2") return new Response(null, { status: 404 });
+        if (url.startsWith("https://publish.x.com/oembed?")) return new Response(null, { status: 404 });
         assert.equal(new Headers(init?.headers).get("Referer"), "https://www.pixiv.net/");
         if (url.endsWith("/illust/12")) return new Response("{}", { status: 404 });
         if (url.endsWith("/illust/13") && blocked) return new Response("", { status: 429 });
@@ -1643,7 +1645,7 @@ test("artist resolver reads X handles without requests, caches pixiv profiles an
       pixivError: "픽시브 응답 429",
     });
     // 같은 작가의 두 번째 작품은 저장된 프로필을 쓴다.
-    assert.deepEqual(requests, ["x:i/status/2", "illust/10", "user/7?full=1", "illust/11", "illust/12", "illust/13"]);
+    assert.deepEqual(requests, ["x:2", "illust/10", "user/7?full=1", "illust/11", "illust/12", "illust/13"]);
     assert.equal(sleeps, requests.length - 1);
     assert.deepEqual(
       (await client.execute("SELECT platform, original_id, status, artist_id, artist_name, attempts FROM artwork_artists ORDER BY platform, original_id")).rows.map((row) => ({ ...row })),
@@ -1658,8 +1660,9 @@ test("artist resolver reads X handles without requests, caches pixiv profiles an
     );
     assert.deepEqual(await db.artists.readPixivProfile("7"), { xHandle: "Artist_A" });
 
-    // 다음 작업은 실패한 작품만 다시 조회한다.
+    // 재시도 간격이 지나면 실패한 작품만 다시 조회한다.
     blocked = false;
+    clock += artistRetryIntervalMs;
     requests.length = 0;
     sleeps = 0;
     const retry = await resolver.resolve(signal);
@@ -1667,11 +1670,11 @@ test("artist resolver reads X handles without requests, caches pixiv profiles an
     assert.equal(retry.pixivError, null);
     assert.deepEqual(requests, ["illust/13"]);
     assert.equal(sleeps, 0);
-    assert.deepEqual(await db.artists.listPending("pixiv", 10), []);
+    assert.deepEqual(await db.artists.listPending("pixiv", 10, clock), []);
   });
 });
 
-test("X links without a handle resolve through the x.com redirect, within a per-run limit, stopping X lookups at the first failure", async () => {
+test("X links without a handle resolve through X oEmbed, within a per-run limit, stopping X lookups at the first failure", async () => {
   await database(async (client, db) => {
     const target = post("dc", 1);
     await db.posts.upsert([target]);
@@ -1688,26 +1691,36 @@ test("X links without a handle resolve through the x.com redirect, within a per-
       ],
     });
     const requests: string[] = [];
-    let badRedirect = true;
+    let wrongTweet = true;
+    let clock = time;
+    const reports: string[] = [];
     let blocked = false;
     const resolver = createNodeArtistResolver({
       repositories: db,
-      now: () => time,
+      now: () => clock,
       sleep: async () => {},
-      request: async (input, init) => {
-        const url = String(input);
-        const id = url.split("/").pop()!;
+      lookups: {
+        succeeded: (platform) => reports.push(`${platform}:ok`),
+        failed: (platform, error) => reports.push(`${platform}:${(error as Error).message}`),
+      },
+      request: async (input) => {
+        const url = new URL(String(input));
+        assert.equal(url.origin + url.pathname, "https://publish.x.com/oembed");
+        const id = url.searchParams.get("url")!.replace("https://x.com/i/status/", "");
         requests.push(id);
-        assert.equal(init?.method, "HEAD");
-        assert.equal(init?.redirect, "manual");
         if (blocked) return new Response(null, { status: 429 });
-        // 다른 트윗으로 보내는 리다이렉트는 받지 않는다.
-        if (id === "101" && badRedirect)
-          return new Response(null, { status: 307, headers: { Location: "https://x.com/Other/status/1" } });
-        return new Response(null, {
-          status: 307,
-          headers: { Location: `https://x.com/Artist_${id}/status/${id}` },
-        });
+        // 다른 트윗의 응답은 받지 않는다.
+        if (id === "101" && wrongTweet)
+          return Response.json({ url: "https://x.com/Other/status/1" });
+        // 비공개 트윗은 차단과 같은 403이지만 안내 문구가 있다.
+        if (id === "102")
+          return Response.json(
+            { error: "Sorry, you are not authorized to see this status." },
+            { status: 403 },
+          );
+        // 지워진 트윗이다.
+        if (id === "103") return new Response("<!DOCTYPE html>", { status: 404 });
+        return Response.json({ url: `https://x.com/Artist_${id}/status/${id}` });
       },
     });
     const signal = new AbortController().signal;
@@ -1718,23 +1731,32 @@ test("X links without a handle resolve through the x.com redirect, within a per-
         ),
       );
 
-    // 101은 계정명을 알 수 없는 리다이렉트라 실패로 세고 이번 X 조회를 멈춘다.
+    // 101은 계정명을 알 수 없는 응답이라 실패로 세고 이번 X 조회를 멈춘다.
     // 요청을 멈춘 뒤에도 URL에 계정명이 있는 작품은 처리한다.
     const first = await resolver.resolve(signal);
     assert.deepEqual(requests, ["100", "101"]);
     assert.equal(first.xFound, 2);
-    assert.equal(first.xError, "X 리다이렉트에 계정명이 없습니다.");
+    assert.equal(first.xError, "X 응답에 계정명이 없습니다.");
     assert.equal((await rows())["100"], "found:artist_100:0");
     assert.equal((await rows())["101"], "failed:null:1");
     assert.equal((await rows())["999"], "found:named:0");
 
-    // 다음 작업은 실패한 작품부터 다시 묻고, 한 번에 30개까지만 요청한다.
-    badRedirect = false;
+    assert.deepEqual(reports, ["x:ok", "x:X 응답에 계정명이 없습니다."]);
+
+    // 재시도 간격이 지나면 실패한 작품부터 다시 묻고, 한 번에 30개까지만 요청한다.
+    wrongTweet = false;
+    clock += artistRetryIntervalMs;
     requests.length = 0;
+    reports.length = 0;
     const second = await resolver.resolve(signal);
     assert.equal(requests.length, 30);
     assert.equal(requests[0], "101");
-    assert.equal(second.xFound, 30);
+    assert.equal(second.xFound, 28);
+    assert.equal(second.xMissing, 2);
+    assert.equal((await rows())["102"], "missing:null:0");
+    assert.equal((await rows())["103"], "missing:null:0");
+    // 404만으로는 oEmbed가 살아 있는지 알 수 없어 성공으로 알리지 않는다.
+    assert.deepEqual(reports.filter((report) => report !== "x:ok"), ["x:X 응답 404"]);
     assert.equal(second.xError, null);
     assert.equal((await rows())["101"].startsWith("found:artist_101"), true);
 
@@ -1745,7 +1767,12 @@ test("X links without a handle resolve through the x.com redirect, within a per-
     assert.deepEqual(requests, ["131"]);
     assert.equal(third.xError, "X 응답 429");
     assert.deepEqual(
-      (await db.artists.listPending("x", 10)).map((artwork) => artwork.originalId),
+      (await db.artists.listPending("x", 10, clock)).map((artwork) => artwork.originalId),
+      ["132"],
+    );
+    clock += artistRetryIntervalMs;
+    assert.deepEqual(
+      (await db.artists.listPending("x", 10, clock)).map((artwork) => artwork.originalId),
       ["131", "132"],
     );
   });
