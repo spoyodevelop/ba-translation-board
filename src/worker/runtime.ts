@@ -113,7 +113,6 @@ export function createWorkerRuntime(deps: {
     onReached: (source) => crashReports.bodyReached(source),
   });
   const promos = deps.promos && createPromoCollector(deps.promos);
-  // 브라우저가 맡은 사이트 주소의 요청은 그 브라우저로 보내고, 나머지는 Node에서 보낸다.
   const browserRequests = new Map<string, typeof fetch>();
   if (deps.arca)
     browserRequests.set(

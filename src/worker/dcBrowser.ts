@@ -12,7 +12,8 @@ const documentTimeoutMs = 30_000;
 // 디시가 응답하지 않아도 worker 시작과 아카 수집이 멈추지 않도록, 문서는 첫 요청 때 연다.
 // 브라우저를 닫는 일은 띄운 쪽이 맡는다.
 export async function openDcBrowser(deps: { browser: Browser }) {
-  // 탭으로 열면 아카 탭이 뒤로 밀려 아카 웹소켓 재연결이 멈추므로 뒤쪽 창으로 연다.
+  // 한 창에 탭으로 두면 아카와 디시 중 하나가 숨겨진다. 아카는 숨으면 웹소켓 재연결을 멈추고,
+  // 오래 숨은 탭은 Chrome이 얼리거나 버려 페이지 안 요청이 멈출 수 있으므로 둘 다 보이게 창을 따로 연다.
   const page = await deps.browser.newPage({ type: "window", background: true });
   let opening: Promise<void> | null = null;
 

@@ -9,7 +9,6 @@ type PageWindow = typeof globalThis & {
 
 // 사이트 문서를 연 탭 안에서 같은 출처 GET 요청을 보낸다. Cloudflare는 Node의 요청은 막고 실제 브라우저의
 // 요청은 통과시키므로, 쿠키와 브라우저 지문이 그대로 실리는 페이지 안 fetch를 쓴다.
-// ensureDocument는 요청 전에 탭이 그 출처의 문서를 열고 있게 한다.
 export function createPageFetch(deps: {
   page: Page;
   origin: string;
