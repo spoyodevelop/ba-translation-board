@@ -11,7 +11,7 @@ import { extractBodyImage } from "../sources/extractSources.ts";
 import { decideFailure, toSourceRequestError } from "../sources/failurePolicy.ts";
 import { siteAdapters } from "../sources/siteAdapters.ts";
 import type { BoardJobContext } from "./boardPipelines.ts";
-import { deferBlockedList } from "./collect.ts";
+import { deferBlockedRequests } from "./requestCooldown.ts";
 import { describeError } from "./describeError.ts";
 import { createImageDownloader } from "./imageDownload.ts";
 import { LostJobLeaseError } from "./lease.ts";
@@ -137,7 +137,7 @@ function createRun(context: BoardJobContext, images: PromoImageStore, markChange
       return await context.list(source, 1, promoListing);
     } catch (error) {
       signal.throwIfAborted();
-      await deferBlockedList(state, list.cooldownScope, error, now());
+      await deferBlockedRequests(state, list.cooldownScope, error, now());
       context.log({ event: "promo-list-error", source, error: describeError(error) });
       return [];
     }

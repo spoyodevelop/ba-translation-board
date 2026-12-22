@@ -1,11 +1,10 @@
 import type { Source } from "../shared/post";
 import type { BoardConfig } from "../shared/boards.ts";
 import type { WorkerRepositories } from "../database/repositories.ts";
-import type { RequestScope } from "../database/types";
 import type { createRemoteCollector } from "./remote.ts";
 import { SourceRequestError } from "../sources/requestError.ts";
-import { blockedCooldownMs, isBlockedResponse } from "../sources/failurePolicy.ts";
 import { siteAdapters } from "../sources/siteAdapters.ts";
+import { deferBlockedRequests } from "./requestCooldown.ts";
 
 const maxCollectionPages = 10;
 
@@ -16,18 +15,6 @@ type Dependencies = {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 };
-
-// 목록 요청이 막히면 같은 사이트의 모든 목록 요청을 미룬다.
-export async function deferBlockedList(
-  state: WorkerRepositories["state"],
-  scope: RequestScope,
-  error: unknown,
-  now: number,
-) {
-  if (!(error instanceof SourceRequestError)) return;
-  if (isBlockedResponse(error)) await state.deferRequests(scope, now + blockedCooldownMs);
-  if (error.status === 429) await state.deferRequests(scope, now + error.retryAfterMs);
-}
 
 export function createNodePostCollector(deps: Dependencies) {
   const now = deps.now || Date.now;
@@ -98,7 +85,7 @@ export function createNodePostCollector(deps: Dependencies) {
       });
       return collected.size;
     } catch (error) {
-      await deferBlockedList(state, scope, error, now());
+      await deferBlockedRequests(state, scope, error, now());
       await state.saveCollection({
         ...current,
         state: "error",
