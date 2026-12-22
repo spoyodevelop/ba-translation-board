@@ -71,6 +71,7 @@ export function createSourceCollector(deps: Dependencies) {
           kind: "failed",
           error: failure.detail.message,
           status: failure.detail.status,
+          ...(failure.detail.kind === "cooldown" && { deferred: true }),
         },
       };
     }

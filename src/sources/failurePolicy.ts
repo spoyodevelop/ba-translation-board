@@ -41,6 +41,8 @@ function errorPauseMs(
 ): number {
   // A hidden or missing article is not evidence of rate limiting.
   if (detail.status === 404) return 0;
+  // 막힌 사이트의 대기는 bodyGate가 맡는다. 여기서 쉬면 사이트가 함께 쓰는 대기 때문에 다른 사이트까지 늦어진다.
+  if (detail.kind === "cooldown") return 0;
   let pauseMs = policy.retryPauseMs(attempt);
   if (detail.status === 429) {
     pauseMs = detail.retryAfterMs || defaultErrorPauseMs;
@@ -56,7 +58,10 @@ export function decideFailure(
   const detail = toSourceRequestError(error);
   const retryable = isRetryable(detail);
   const isLastAttempt = attempt >= policy.maxAttempts;
-  const isBlocked = detail.kind === "blocked" || detail.status === 403;
+  const isBlocked =
+    detail.kind === "blocked" ||
+    detail.kind === "cooldown" ||
+    detail.status === 403;
   return {
     detail,
     pauseMs: errorPauseMs(detail, policy, attempt),

@@ -100,10 +100,11 @@ function createRun(context: BoardJobContext, images: PromoImageStore, markChange
       signal.throwIfAborted();
       const { body } = siteAdapters[post.source];
       const detail = toSourceRequestError(error);
-      // 지워졌거나 형식이 다른 글 하나 때문에 나머지를 멈추지 않는다.
-      const onlyThisPost =
-        detail.status === 404 || ["missing-body", "invalid-response"].includes(detail.kind);
-      if (onlyThisPost) throw detail;
+      // 지워졌거나 형식이 다른 글 하나, 또는 막혀서 쉬는 사이트 하나 때문에 나머지를 멈추지 않는다.
+      const canContinue =
+        detail.status === 404 ||
+        ["missing-body", "invalid-response", "cooldown"].includes(detail.kind);
+      if (canContinue) throw detail;
       const { pauseMs } = decideFailure(detail, body, body.maxAttempts);
       await state.deferRequests("sources", now() + pauseMs);
       throw new StopStepError("본문 요청이 막혔습니다.", { cause: detail });

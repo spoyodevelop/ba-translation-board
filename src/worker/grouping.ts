@@ -27,6 +27,9 @@ const minimumRegionContrast = 12;
 // 제목 관련성이 낮은 후보는 이미지 비교에서 제외하고, 누락되는 중복은 수동 판정으로 보완한다.
 export const MINIMUM_IMAGE_TITLE_SIMILARITY = 0.1;
 
+// 사이트가 막혀 본문을 읽지 못한 글이다. 미처리로 남아 다음 수집에서 다시 고른다.
+export class PostDeferredError extends Error {}
+
 export function createNodeGrouper(deps: {
   repositories: WorkerRepositories;
   sources: ReturnType<typeof createNodeSourceCollector>;
@@ -90,9 +93,9 @@ export function createNodeGrouper(deps: {
             stage = "deleted";
             return;
           }
-          throw new Error(
-            `본문 조회 실패: ${target.id}: ${targetSource.error}`,
-          );
+          const message = `본문 조회 실패: ${target.id}: ${targetSource.error}`;
+          if (targetSource.deferred) throw new PostDeferredError(message);
+          throw new Error(message);
         }
         if (targetSource.kind === "found") {
           const time = Date.parse(target.publishedAt);
