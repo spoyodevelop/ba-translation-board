@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Sentry from "@sentry/node";
+import type { Source } from "../shared/post.ts";
 import type { JobRequest } from "../database/types";
 import { describeError } from "./describeError.ts";
 
@@ -16,6 +17,9 @@ const loopEscalationMs = 5 * 60_000;
 // 수집은 10분 간격이라 한 시간이면 여섯 번 넘게 시도한 뒤다. 그동안 한 번도 받지 못했을 때만 알린다.
 const imageEscalationMs = 60 * 60_000;
 const imageReportIntervalMs = 60 * 60_000;
+// 본문이 막히면 글이 보류될 뿐 작업은 성공하므로 jobFailed로 드러나지 않는다.
+// 20분마다 한 번 요청하므로 한 시간이면 네 번쯤 연달아 막힌 뒤다.
+const bodyEscalationMs = 60 * 60_000;
 const fatalReportIntervalMs = 60 * 60_000;
 const fatalFlushTimeoutMs = 2000;
 // 시작 실패는 PM2가 10초마다 재시작하며 반복되므로 간격을 프로세스 밖 파일에 남긴다.
@@ -37,6 +41,10 @@ export type CrashReporter = {
   imageDownloadFailed(error: unknown): void;
   // 이미지를 하나라도 받았다. 이미지 호스트에 닿는다는 뜻이므로 연속 실패 시간을 다시 센다.
   imageDownloadSucceeded(): void;
+  // 사이트가 본문 요청을 막았다. 오래 이어질 때 한 번만 알리고, 풀렸다가 다시 막히면 새로 센다.
+  bodyBlocked(source: Source, error: unknown): void;
+  // 본문 요청이 사이트에 닿았다.
+  bodyReached(source: Source): void;
   // 프로세스를 끝내는 실패다. 종료 전에 전송을 기다린다.
   fatal(error: unknown): Promise<void>;
 };
@@ -48,6 +56,8 @@ export const noCrashReports: CrashReporter = {
   loopRecovered() {},
   imageDownloadFailed() {},
   imageDownloadSucceeded() {},
+  bodyBlocked() {},
+  bodyReached() {},
   async fatal() {},
 };
 
@@ -122,6 +132,7 @@ export function createCrashReporter(
   const lastSentAt = new Map<string, number>();
   let loopFailingSince: number | null = null;
   let imageFailingSince: number | null = null;
+  const bodyBlocks = new Map<Source, { since: number; reported: boolean }>();
   function due(key: string, intervalMs: number): boolean {
     const last = lastSentAt.get(key);
     if (last !== undefined && now() - last < intervalMs) return false;
@@ -176,6 +187,20 @@ export function createCrashReporter(
     },
     imageDownloadSucceeded() {
       imageFailingSince = null;
+    },
+    bodyBlocked(source, error) {
+      const block = bodyBlocks.get(source) ?? { since: now(), reported: false };
+      bodyBlocks.set(source, block);
+      if (block.reported || now() - block.since < bodyEscalationMs) return;
+      block.reported = true;
+      sink.captureException(error, {
+        level: "error",
+        fingerprint: ["body-blocked", source],
+        tags: { event: "body-blocked", source },
+      });
+    },
+    bodyReached(source) {
+      bodyBlocks.delete(source);
     },
     async fatal(error) {
       const key = describeError(error);

@@ -2071,3 +2071,80 @@ test("job lease hold gives up only when renewal is refused or the last renewed l
   assert.ok(held.signal.reason instanceof LostJobLeaseError);
   assert.equal(errors.length, 2);
 });
+
+test("a blocked DC body pauses only DC bodies for twenty minutes and leaves the posts for later without failing the job", async () => {
+  await database(async (client, db) => {
+    let clock = time;
+    let blocked = true;
+    const requested: string[] = [];
+    const blocks: string[] = [];
+    await db.posts.upsert([post("dc", 2), post("dc", 3), post("arca", 1)]);
+    for (const entry of await db.state.list())
+      await db.state.saveCollection({ ...entry, historyBackfilled: true });
+    const runtime = createWorkerRuntime({
+      boards: ["translation"],
+      loadCreativeAliases: noAliases,
+      evaluateTitles: rejectTitlePairs,
+      client,
+      now: () => clock,
+      sleep: async () => {},
+      log: () => {},
+      crashReports: {
+        ...noCrashReports,
+        jobFailed: (_request, message) => blocks.push(`job:${message}`),
+        bodyBlocked: (source) => blocks.push(source),
+      },
+      request: async (input) => {
+        const url = new URL((input as Request).url);
+        if (url.pathname === "/b/bluearchive")
+          return new Response(
+            `<div class="list-table"><a class="vrow column" href="/b/bluearchive/1"><span class="title">같은 번역</span><time datetime="${post("arca", 1).publishedAt}"></time></a></div>`,
+          );
+        if (url.hostname === "arca.live") {
+          requested.push("arca");
+          return Response.json({
+            id: 1,
+            boardSlug: "bluearchive",
+            content: '<a href="https://x.com/a/status/123">출처</a>',
+          });
+        }
+        requested.push("dc");
+        if (blocked) return new Response("Just a moment", { status: 403 });
+        return new Response(
+          '<div class="write_div"><a href="https://x.com/a/status/123">출처</a></div>',
+        );
+      },
+    });
+    async function collect() {
+      const job = await db.jobs.enqueue(
+        { type: "collect", board: "translation", source: "arca" },
+        clock,
+      );
+      await runtime.runOne(new AbortController().signal);
+      assert.equal((await db.jobs.get(job.id))?.state, "completed");
+    }
+    const waiting = async () =>
+      (await db.posts.findUnprocessed(0, NODE_GROUPING_VERSION, 10))
+        .map((entry) => entry.id)
+        .sort();
+
+    await collect();
+    assert.deepEqual([...requested].sort(), ["arca", "dc"]);
+    assert.deepEqual(await waiting(), ["dc-2", "dc-3"]);
+
+    clock += 20 * 60_000 - 1;
+    await collect();
+    assert.equal(requested.length, 2);
+
+    clock += 1;
+    await collect();
+    assert.equal(requested.length, 3);
+    assert.deepEqual(blocks, ["dc", "dc"]);
+
+    blocked = false;
+    clock += 20 * 60_000;
+    await collect();
+    assert.deepEqual(await waiting(), []);
+    assert.equal((await db.grouping.listMatches()).length, 2);
+  });
+});

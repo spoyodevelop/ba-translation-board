@@ -125,6 +125,26 @@ test("image download failures alert only after an hour without any successful do
   ]);
 });
 
+test("a blocked body source alerts once after an hour and starts over once a request gets through", () => {
+  let clock = 0;
+  const { sent, sink } = recordingSink();
+  const reports = createCrashReporter(sink, () => clock);
+  const block = (minutes: number) => {
+    for (let end = clock + minutes * 60_000; clock < end; clock += 20 * 60_000)
+      reports.bodyBlocked("dc", new Error("HTTP 403"));
+  };
+  block(60);
+  reports.bodyReached("arca");
+  assert.deepEqual(sent, []);
+  block(24 * 60);
+  assert.deepEqual(sent, ["error:body-blocked:HTTP 403"]);
+  reports.bodyReached("dc");
+  block(60);
+  assert.equal(sent.length, 1);
+  block(20);
+  assert.equal(sent.length, 2);
+});
+
 test("fatal crash reports without a state file are not throttled and wait for delivery", async () => {
   const { sent, sink } = recordingSink();
   let flushed = 0;

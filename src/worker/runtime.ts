@@ -21,6 +21,8 @@ import {
 import { createNodeRequest } from "./request.ts";
 import { createRemoteCollector } from "./remote.ts";
 import { createNodePostCollector } from "./collect.ts";
+import { createBodyGate } from "./bodyGate.ts";
+import { PostDeferredError } from "./grouping.ts";
 import { createPromoCollector } from "./promos.ts";
 import type { PromoServices } from "./promos.ts";
 import type { TitleEvaluator } from "../grouping/evaluateWithJev.ts";
@@ -102,6 +104,11 @@ export function createWorkerRuntime(deps: {
       failed: (error) => crashReports.imageDownloadFailed(error),
     },
   });
+  const bodyGate = createBodyGate({
+    now,
+    onBlocked: (source, error) => crashReports.bodyBlocked(source, error),
+    onReached: (source) => crashReports.bodyReached(source),
+  });
   const promos = deps.promos && createPromoCollector(deps.promos);
   const workerId = `${hostname()}:${process.pid}:${randomUUID()}`;
   let arcaRequestedAt: number | null = null;
@@ -138,11 +145,12 @@ export function createWorkerRuntime(deps: {
     const context: BoardJobContext = {
       repositories: scoped,
       request,
-      fetchBody: (post) => {
-        if (deps.arca && post.source === "arca")
-          return deps.arca.fetchBody(post, signal);
-        return fetchArticleBody(post, request);
-      },
+      fetchBody: (target) =>
+        bodyGate.fetch(target, (post) => {
+          if (deps.arca && post.source === "arca")
+            return deps.arca.fetchBody(post, signal);
+          return fetchArticleBody(post, request);
+        }),
       list: remote.list,
       signal,
       now,
@@ -230,6 +238,16 @@ export function createWorkerRuntime(deps: {
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof LostJobLeaseError) throw error;
+        // 정기 수집은 다음 차례에 다시 고르므로 실패가 아니다. backfill은 다시 돌지 않으므로 실패로 남긴다.
+        if (error instanceof PostDeferredError && job.request.type === "collect") {
+          log({
+            event: "grouping-deferred",
+            jobId: job.id,
+            postId: target.id,
+            error: describeError(error),
+          });
+          continue;
+        }
         errors.push(describeError(error));
         crashReports.groupingFailed(target.id, error);
         log({

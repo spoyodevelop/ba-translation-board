@@ -20,6 +20,8 @@ export type SiteAdapter = {
     batchSize: number;
     batchPauseMs: number;
     maxAttempts: number;
+    // 403·차단 안내를 받은 뒤 이 사이트의 본문 요청을 쉬는 시간이다. 0이면 쉬지 않고 실패로 다룬다.
+    blockedCooldownMs: number;
     requestUrl(sourceId: string): string;
     // 응답 본문에서 글 본문 HTML을 꺼낸다. 형식이 맞지 않으면 SourceRequestError를 던진다.
     read(text: string, post: Post, status: number): string;
@@ -28,6 +30,7 @@ export type SiteAdapter = {
   };
 };
 
+const dcBlockedCooldownMs = 20 * 60_000;
 const defaultRetryPauseMs = 10_000;
 const dcInitialRetryPauseMs = 1000;
 const dcMaxRetryBackoffExponent = 2;
@@ -46,6 +49,7 @@ export const siteAdapters: Record<Source, SiteAdapter> = {
       batchSize: 1,
       batchPauseMs: 200,
       maxAttempts: 2,
+      blockedCooldownMs: 0,
       requestUrl: arcaAppArticleUrl,
       read(text, post, status) {
         let article;
@@ -84,6 +88,8 @@ export const siteAdapters: Record<Source, SiteAdapter> = {
       batchSize: 5,
       batchPauseMs: 50,
       maxAttempts: 4,
+      // Cloudflare 확인 화면은 바로 다시 보내도 풀리지 않는다.
+      blockedCooldownMs: dcBlockedCooldownMs,
       requestUrl: (sourceId) => siteAddresses.dc.postUrl(sourceId),
       read(text, _post, status) {
         if (isBlockedPage(text))
