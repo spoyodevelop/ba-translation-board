@@ -1,12 +1,15 @@
 import { daysUntilEvent, upcomingEvents } from "./events.ts";
-import { isMailOrderOpen } from "./mailOrder.ts";
+import { promoOrder } from "./promoOrder.ts";
+import type { PromoOrder } from "./promoOrder.ts";
 import type { Promo } from "./types.ts";
 
 // 홍보 탭에서 고를 수 있는 보기다. 고를 것이 없는 보기는 만들지 않는다.
 export type PromoView = { id: string; label: string; promos: Promo[] };
 
-const hasOpenMailOrder = (now: number) => (promo: Promo) =>
-  promo.mailOrder !== null && isMailOrderOpen(promo.mailOrder, now);
+const hasOpenOrder = (kind: PromoOrder["kind"], now: number) => (promo: Promo) => {
+  const order = promoOrder(promo, now);
+  return order !== null && order.isOpen && order.kind === kind;
+};
 
 // 한 작가의 글이 이어지면 같은 홍보가 줄마다 되풀이되므로, 한 페이지에서는 맨 위 글에만 붙인다.
 export function promosShownOnce(promos: (Promo | null)[]): (Promo | null)[] {
@@ -35,12 +38,13 @@ export function promoViews(
     .sort((a, b) => daysUntilEvent(a, now)! - daysUntilEvent(b, now)!)
     .map((event) => ({
       id: event.id,
-      label: `${event.name} 부스`,
+      label: `${event.shortName} 부스`,
       promos: promos.filter((promo) => promo.event?.eventId === event.id).sort(byBooth),
     }));
   const views: PromoView[] = [
     { id: "favorite", label: "관심 작가", promos: promos.filter(isFavorite) },
-    { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenMailOrder(now)) },
+    { id: "pre-order", label: "선입금 중", promos: promos.filter(hasOpenOrder("pre-order", now)) },
+    { id: "mail-order", label: "통판 중", promos: promos.filter(hasOpenOrder("mail-order", now)) },
     ...eventViews,
   ];
   return [

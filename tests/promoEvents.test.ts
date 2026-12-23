@@ -27,6 +27,23 @@ test("12서코를 1월이나 2월 행사로 읽지 않는다", () => {
   assert.equal(inTitle("1월 서코 부스", "2027-01-05T00:00:00.000Z")?.eventId, "comicworld-341");
 });
 
+test("1월과 3월 행사는 줄여 쓴 이름으로도 찾는다", () => {
+  const january = "2026-12-22T00:00:00.000Z";
+  assert.deepEqual(inTitle("[1코] AB_09 예시 부스 선입금", january), {
+    eventId: "comicworld-341",
+    booth: "AB09",
+  });
+  for (const title of ["1코 AB_09 예시 굿즈", "[1월코믹/선입금] 예시 달력", "1월 코믹 예시", "1코에 낼 굿즈", "#1코일산 예시"])
+    assert.equal(inTitle(title, january)?.eventId, "comicworld-341", title);
+  assert.equal(inTitle("[3코] 예시 부스", "2027-03-01T00:00:00.000Z")?.eventId, "comicworld-344");
+});
+
+test("줄여 쓴 이름과 비슷한 말이나 두 행사가 겹치는 이름은 잇지 않는다", () => {
+  for (const title of ["1코스트 스킬", "냥1코대전쟁", "3성 1111 코토네", "11코 예시", "21코믹 예시"])
+    assert.equal(inTitle(title, "2026-12-22T00:00:00.000Z"), null, title);
+  assert.equal(inTitle("[2코] 예시 부스", "2027-02-01T00:00:00.000Z"), null);
+});
+
 test("어느 행사인지 모르거나 시기가 맞지 않으면 잇지 않는다", () => {
   assert.equal(inTitle("서코 많이 보러오세요", december), null);
   assert.equal(inTitle("12서코 통판", "2027-11-20T00:00:00.000Z"), null);

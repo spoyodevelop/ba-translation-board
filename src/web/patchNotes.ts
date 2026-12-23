@@ -9,6 +9,10 @@ export type PatchNote = {
 // 최신 항목을 맨 위에 추가한다.
 export const patchNotes: PatchNote[] = [
   {
+    date: "2026-12-24",
+    changes: ["홍보 탭에서 행사 전 선입금과 통판을 나눠 볼 수 있어요."],
+  },
+  {
     date: "2026-12-20",
     changes: ["새 학생 마미·이쿠미와 원예부 뱃지를 추가했어요."],
   },
