@@ -38,10 +38,18 @@ test("1월과 3월 행사는 줄여 쓴 이름으로도 찾는다", () => {
   assert.equal(inTitle("[3코] 예시 부스", "2027-03-01T00:00:00.000Z")?.eventId, "comicworld-344");
 });
 
-test("줄여 쓴 이름과 비슷한 말이나 두 행사가 겹치는 이름은 잇지 않는다", () => {
+test("같은 달에 코믹월드가 둘이면 지역이나 회차가 있을 때만 잇는다", () => {
+  const february = "2027-02-01T00:00:00.000Z";
+  for (const title of ["2코 예시 굿즈", "[2월코믹] 예시 굿즈"]) assert.equal(inTitle(title, february), null, title);
+  for (const title of ["2코 수원 예시", "2코수원 예시", "2월 수코 예시", "수원 코믹월드 예시", "코믹월드 342 예시"])
+    assert.equal(inTitle(title, february)?.eventId, "comicworld-342", title);
+  for (const title of ["2코 부산 예시", "2부코 예시"])
+    assert.equal(inTitle(title, february)?.eventId, "comicworld-343", title);
+});
+
+test("줄여 쓴 이름과 비슷한 말은 잇지 않는다", () => {
   for (const title of ["1코스트 스킬", "냥1코대전쟁", "3성 1111 코토네", "11코 예시", "21코믹 예시"])
     assert.equal(inTitle(title, "2026-12-22T00:00:00.000Z"), null, title);
-  assert.equal(inTitle("[2코] 예시 부스", "2027-02-01T00:00:00.000Z"), null);
 });
 
 test("어느 행사인지 모르거나 시기가 맞지 않으면 잇지 않는다", () => {
