@@ -4,15 +4,17 @@ import sharp from "sharp";
 import { characters } from "../src/characters/characterList.ts";
 import { schoolNames } from "../src/recap/schools.ts";
 
-// 결산 화면의 캐릭터 섬네일을 SchaleDB 아이콘에서 한 번만 받아 직접 호스팅한다.
+// 결산 화면의 캐릭터 섬네일을 SchaleDB 그림에서 한 번만 받아 직접 호스팅한다.
 // 핫링크는 SchaleDB 트래픽을 쓰고 경로가 바뀌면 깨지므로 피한다.
 // SchaleDB에 없는 NPC와 학원은 건너뛰고 목록만 출력한다. 손으로 같은 경로에 넣으면 된다.
 
 const SCHALE = "https://schaledb.com";
 const OUTPUT_DIR = path.resolve(process.cwd(), "public/recap-2026/characters");
 const SCHOOL_OUTPUT_DIR = path.resolve(process.cwd(), "public/recap-2026/schools");
-// 120px 원본을 2배 밀도 48px 표시에 맞춘 크기. 장당 약 4KB.
-const SIZE = 96;
+// 96px까지 크게 보여도 2배 밀도를 채우는 크기. 원본은 200×226 상반신이고, 아이콘은 120px뿐이라 흐리다.
+const SIZE = 192;
+// 운영자가 직접 준비한 이미지다. SchaleDB에 나중에 생겨도 덮어쓰지 않는다.
+const PROVIDED = new Set(["ikumi", "mami"]);
 const CONCURRENCY = 4;
 // 학원 엠블럼은 작게만 쓰므로 64px 정사각에 비율을 지켜 넣는다. 원본은 168×152 흰색 투명 PNG다.
 const SCHOOL_SIZE = 64;
@@ -53,10 +55,14 @@ function baseStudentByPath(students: SchaleStudent[]): Map<string, SchaleStudent
 }
 
 async function saveThumbnail(characterId: string, schaleId: number): Promise<number> {
-  const res = await fetch(`${SCHALE}/images/student/icon/${schaleId}.webp`);
-  if (!res.ok) throw new Error(`${characterId}(${schaleId}) 아이콘 ${res.status}`);
+  const res = await fetch(`${SCHALE}/images/student/collection/${schaleId}.webp`);
+  const type = res.headers.get("content-type") ?? "";
+  // 없는 경로도 200 HTML을 돌려주므로 상태 코드만으로는 알 수 없다.
+  if (!res.ok || !type.startsWith("image/")) {
+    throw new Error(`${characterId}(${schaleId}) 그림 ${res.status} ${type}`);
+  }
   const output = await sharp(Buffer.from(await res.arrayBuffer()))
-    .resize(SIZE, SIZE)
+    .resize(SIZE, SIZE, { fit: "cover", position: "centre" })
     .webp({ quality: 72 })
     .toBuffer();
   await writeFile(path.join(OUTPUT_DIR, `${characterId}.webp`), output);
@@ -98,11 +104,12 @@ async function fetchSchoolEmblems() {
   );
 }
 
-async function main() {
+async function fetchCharacterThumbnails() {
   const byPath = baseStudentByPath(await fetchStudents());
   const targets: { id: string; schaleId: number }[] = [];
   const missing: { id: string; name: string }[] = [];
   for (const character of characters) {
+    if (PROVIDED.has(character.id)) continue;
     const student = byPath.get(character.id);
     if (student) targets.push({ id: character.id, schaleId: student.Id });
     else missing.push({ id: character.id, name: character.name });
@@ -132,5 +139,8 @@ async function main() {
   );
 }
 
-await main();
-await fetchSchoolEmblems();
+// 한쪽만 고칠 때 다른 쪽까지 다시 받지 않게 나눠 실행한다.
+const target = process.argv[2];
+if (target === "characters") await fetchCharacterThumbnails();
+else if (target === "schools") await fetchSchoolEmblems();
+else throw new Error("characters 또는 schools를 적어 주세요. 예: npm run recap:thumbnails -- characters");
