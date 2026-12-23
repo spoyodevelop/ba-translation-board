@@ -22,7 +22,21 @@ export type DoujinEvent = {
 const ilsanComicworldBooth =
   /(?:^|[^A-Za-z])([A-Z]{2})[\s_-]?(\d{2})(?!\d)(?:\s*[-~,.\s]\s*(?:\1[\s_-]?)?(\d{2})(?!\d|\s*(?:월|서코|일코|코|\/\s*\d)))?/;
 
-type ComicworldRegion = {
+const dayMs = 24 * 60 * 60_000;
+const noticePeriodDays = 60;
+const aftermathDays = 45;
+
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / dayMs;
+
+// 행사 글이 올라오는 기간이다. 행사 전 홍보부터 끝난 뒤의 통판과 후기까지 본다.
+function postingPeriod(event: { startDate: string; endDate: string }) {
+  return {
+    from: dayNumber(event.startDate) - noticePeriodDays,
+    to: dayNumber(event.endDate) + aftermathDays,
+  };
+}
+
+export type ComicworldRegion = {
   name: string;
   // "2월 수코"처럼 지역 이름 대신 쓰는 줄임말이다.
   nicknames: string[];
@@ -49,9 +63,10 @@ const busan: ComicworldRegion = {
   boothPattern: null,
 };
 
-type Comicworld = { round: number; region: ComicworldRegion; startDate: string; endDate: string };
+export type Comicworld = { round: number; region: ComicworldRegion; startDate: string; endDate: string };
 
 // 회차는 공식 번호이고 행사 ID가 되어 DB에 저장된다. 2026-12-16에 comicw.net에서 확인했다.
+// 끝난 행사도 aftermathDays가 지나기 전에는 지우지 않는다. 먼저 지우면 수원 통판 글의 "2코"가 같은 달 부산으로 이어진다.
 const comicworlds: Comicworld[] = [
   { round: 341, region: ilsan, startDate: "2027-01-09", endDate: "2027-01-10" },
   { round: 342, region: suwon, startDate: "2027-02-13", endDate: "2027-02-14" },
@@ -62,12 +77,23 @@ const comicworlds: Comicworld[] = [
 const yearMonth = (date: string) => date.slice(0, 7);
 const monthOf = (date: string) => Number(date.slice(5, 7));
 
-// "1코"는 그달 코믹월드가 하나일 때만, "수원 코믹월드"는 그 지역 행사가 하나일 때만 어느 행사인지 정해진다.
+function postsOverlap(a: Comicworld, b: Comicworld): boolean {
+  const first = postingPeriod(a);
+  const second = postingPeriod(b);
+  return first.from <= second.to && second.from <= first.to;
+}
+
+// "1코"는 그달 코믹월드가 하나일 때만, "수원 코믹월드"는 글이 올라오는 기간에 그 지역 행사가 하나일 때만 어느 행사인지 정해진다.
 // 행사마다 표시해 두면 일정을 더할 때 다른 행사의 표시를 고치는 것을 잊기 쉬워, 일정에서 센다.
-function comicworldTitle({ round, region, startDate }: Comicworld): RegExp {
-  const isOnlyOneInMonth =
-    comicworlds.filter((other) => yearMonth(other.startDate) === yearMonth(startDate)).length === 1;
-  const isOnlyOneInRegion = comicworlds.filter((other) => other.region === region).length === 1;
+function comicworldTitle(comicworld: Comicworld, schedule: Comicworld[]): RegExp {
+  const { round, region, startDate } = comicworld;
+  const others = schedule.filter((other) => other !== comicworld);
+  const isOnlyOneInMonth = !others.some(
+    (other) => yearMonth(other.startDate) === yearMonth(startDate),
+  );
+  const isOnlyOneInRegion = !others.some(
+    (other) => other.region === region && postsOverlap(other, comicworld),
+  );
   const month = String.raw`${monthOf(startDate)}\s*월?\s*`;
   const names = [...region.nicknames, String.raw`(?:코\s*)?${region.name}`];
   if (isOnlyOneInMonth) names.push("코믹");
@@ -81,7 +107,7 @@ function comicworldTitle({ round, region, startDate }: Comicworld): RegExp {
   return new RegExp(patterns.join("|"));
 }
 
-function comicworldEvent(comicworld: Comicworld): DoujinEvent {
+function comicworldEvent(comicworld: Comicworld, schedule: Comicworld[]): DoujinEvent {
   const { round, region, startDate, endDate } = comicworld;
   const month = monthOf(startDate);
   return {
@@ -92,9 +118,13 @@ function comicworldEvent(comicworld: Comicworld): DoujinEvent {
     endDate,
     place: region.place,
     url: "https://comicw.net/",
-    titlePattern: comicworldTitle(comicworld),
+    titlePattern: comicworldTitle(comicworld, schedule),
     boothPattern: region.boothPattern,
   };
+}
+
+export function comicworldEvents(schedule: Comicworld[]): DoujinEvent[] {
+  return schedule.map((comicworld) => comicworldEvent(comicworld, schedule));
 }
 
 // 2026-12-16에 illustar.net에서 확인했다. 코미케는 언론 보도, 12월 서코 날짜는 참가자 글 기준이다.
@@ -137,14 +167,9 @@ const otherEvents: DoujinEvent[] = [
 
 export const doujinEvents: DoujinEvent[] = [
   ...otherEvents,
-  ...comicworlds.map(comicworldEvent),
+  ...comicworldEvents(comicworlds),
 ].sort((a, b) => a.startDate.localeCompare(b.startDate));
 
-const dayMs = 24 * 60 * 60_000;
-const noticePeriodDays = 60;
-const aftermathDays = 45;
-
-const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / dayMs;
 const koreanDayNumber = (time: number) => Math.floor((time + 9 * 60 * 60_000) / dayMs);
 
 export type EventMention = { eventId: string; booth: string | null };
@@ -167,12 +192,10 @@ function findBooth(event: DoujinEvent, title: string): string | null {
 function findNamedEvent(text: string, publishedAt: string): DoujinEvent | null {
   const posted = koreanDayNumber(Date.parse(publishedAt));
   return (
-    doujinEvents.find(
-      (event) =>
-        posted >= dayNumber(event.startDate) - noticePeriodDays &&
-        posted <= dayNumber(event.endDate) + aftermathDays &&
-        event.titlePattern.test(text),
-    ) ?? null
+    doujinEvents.find((event) => {
+      const { from, to } = postingPeriod(event);
+      return posted >= from && posted <= to && event.titlePattern.test(text);
+    }) ?? null
   );
 }
 
