@@ -50,7 +50,7 @@ export function PromoBoard({
         ))}
       </Views>
       <Notice>
-        행사·통판 정보는 글에서 자동으로 읽어 틀릴 수 있어요. 방문하거나 주문하기 전에 원문을
+        행사·주문 정보는 글에서 자동으로 읽어 틀릴 수 있어요. 방문하거나 주문하기 전에 원문을
         확인해 주세요.
       </Notice>
       <PromoGrid

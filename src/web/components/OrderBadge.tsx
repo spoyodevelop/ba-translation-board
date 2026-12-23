@@ -1,17 +1,22 @@
 import styled from "@emotion/styled";
-import { isMailOrderOpen } from "../../promo/mailOrder.ts";
-import type { MailOrder } from "../../promo/mailOrder.ts";
+import type { PromoOrder } from "../../promo/promoOrder.ts";
 import { colors } from "../theme";
 
-function mailOrderLabel(order: MailOrder): string {
-  if (!isMailOrderOpen(order, Date.now())) return "통판 마감";
-  if (order.deadline === null) return "통판 중";
+const kindLabels: Record<PromoOrder["kind"], string> = {
+  "pre-order": "선입금",
+  "mail-order": "통판",
+};
+
+function orderLabel(order: PromoOrder): string {
+  const kind = kindLabels[order.kind];
+  if (!order.isOpen) return `${kind} 마감`;
+  if (order.deadline === null) return `${kind} 중`;
   const [, month, day] = order.deadline.split("-");
-  return `통판 ~${Number(month)}.${Number(day)}`;
+  return `${kind} ~${Number(month)}.${Number(day)}`;
 }
 
-export function MailOrderBadge({ order }: { order: MailOrder }) {
-  return <Badge $open={isMailOrderOpen(order, Date.now())}>{mailOrderLabel(order)}</Badge>;
+export function OrderBadge({ order }: { order: PromoOrder }) {
+  return <Badge $open={order.isOpen}>{orderLabel(order)}</Badge>;
 }
 
 // 결산 버튼과 같은 노란색으로 행사 뱃지와 구분한다.

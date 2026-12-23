@@ -3,6 +3,8 @@
 export type DoujinEvent = {
   id: string;
   name: string;
+  // 카드 뱃지처럼 좁은 곳에 쓰는 이름이다. 코믹월드는 공식 태그(#1코일산)를 따른다.
+  shortName: string;
   startDate: string;
   endDate: string;
   place: string;
@@ -20,11 +22,14 @@ export type DoujinEvent = {
 const ilsanComicworldBooth =
   /(?:^|[^A-Za-z])([A-Z]{2})[\s_-]?(\d{2})(?!\d)(?:\s*[-~,.\s]\s*(?:\1[\s_-]?)?(\d{2})(?!\d|\s*(?:월|서코|일코|코|\/\s*\d)))?/;
 
+// 1월과 3월은 코믹월드가 하나뿐이라 "1코", "3코"만 적어도 어느 행사인지 정해진다. 2월은 수원과 부산이 있어 "2코"로는 모른다.
+// "1코스트"나 "냥1코대전쟁"을 행사로 읽지 않게 앞뒤 글자를 본다. 구형 Safari가 읽지 못하는 뒤돌아보기(?<!)는 쓰지 않는다.
 // 2026-12-16에 comicw.net, illustar.net에서 확인했다. 코미케는 언론 보도, 12월 서코 날짜는 참가자 글 기준이다.
 export const doujinEvents: DoujinEvent[] = [
   {
     id: "comicworld-2026-12",
     name: "12월 서코",
+    shortName: "12월 서코",
     startDate: "2026-12-12",
     endDate: "2026-12-13",
     place: "",
@@ -35,6 +40,7 @@ export const doujinEvents: DoujinEvent[] = [
   {
     id: "comiket-109",
     name: "코미케 C109",
+    shortName: "코미케 C109",
     startDate: "2026-12-29",
     endDate: "2026-12-31",
     place: "도쿄 빅사이트",
@@ -45,16 +51,18 @@ export const doujinEvents: DoujinEvent[] = [
   {
     id: "comicworld-341",
     name: "1월 일산 코믹월드",
+    shortName: "1코 일산",
     startDate: "2027-01-09",
     endDate: "2027-01-10",
     place: "일산 킨텍스",
     url: "https://comicw.net/",
-    titlePattern: /(?:^|\D)1\s*월?\s*(?:서코|일코|코일산|코믹월드|일산)|코믹월드\s*341/,
+    titlePattern: /(?:^|\D)1\s*월?\s*(?:서코|일코|코일산|코믹|일산)|(?:^|[^\d가-힣])1\s*월?\s*코(?=$|[^가-힣]|에|때|용)|코믹월드\s*341/,
     boothPattern: ilsanComicworldBooth,
   },
   {
     id: "illustar-fes-15",
     name: "일러스타 페스 15",
+    shortName: "일러스타 페스 15",
     startDate: "2027-02-13",
     endDate: "2027-02-14",
     place: "일산",
@@ -65,6 +73,7 @@ export const doujinEvents: DoujinEvent[] = [
   {
     id: "comicworld-342",
     name: "2월 수원 코믹월드",
+    shortName: "2코 수원",
     startDate: "2027-02-13",
     endDate: "2027-02-14",
     place: "수원메쎄",
@@ -75,6 +84,7 @@ export const doujinEvents: DoujinEvent[] = [
   {
     id: "comicworld-343",
     name: "2월 부산 코믹월드",
+    shortName: "2코 부산",
     startDate: "2027-02-27",
     endDate: "2027-02-28",
     place: "부산 벡스코",
@@ -85,11 +95,12 @@ export const doujinEvents: DoujinEvent[] = [
   {
     id: "comicworld-344",
     name: "3월 일산 코믹월드",
+    shortName: "3코 일산",
     startDate: "2027-03-20",
     endDate: "2027-03-21",
     place: "일산 킨텍스",
     url: "https://comicw.net/",
-    titlePattern: /(?:^|\D)3\s*월?\s*(?:서코|일코|코일산|코믹월드|일산)|코믹월드\s*344/,
+    titlePattern: /(?:^|\D)3\s*월?\s*(?:서코|일코|코일산|코믹|일산)|(?:^|[^\d가-힣])3\s*월?\s*코(?=$|[^가-힣]|에|때|용)|코믹월드\s*344/,
     boothPattern: ilsanComicworldBooth,
   },
 ];

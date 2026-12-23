@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import styled from "@emotion/styled";
-import { isMailOrderOpen } from "../../promo/mailOrder.ts";
+import { promoOrder } from "../../promo/promoOrder.ts";
 import type { Promo } from "../../promo/types.ts";
 import type { Source } from "../../shared/post.ts";
 import type { OpenedPromo, PromoLinkKind } from "../analytics.ts";
@@ -9,7 +9,7 @@ import { formatPostTime } from "../format";
 import { onLinkOpen } from "../linkOpen.ts";
 import { colors } from "../theme";
 import { EventBadge } from "./EventBadge";
-import { MailOrderBadge } from "./MailOrderBadge";
+import { OrderBadge } from "./OrderBadge";
 import { PromoImage } from "./PromoImage";
 
 export function PromoGrid({
@@ -36,6 +36,7 @@ export function PromoGrid({
           const countOpen = (link: PromoLinkKind, source: Source) =>
             onLinkOpen(() => onOpenPromo({ link, source, position: index + 1 }));
           const favorite = isFavorite(promo);
+          const order = promoOrder(promo, Date.now());
           return (
             <li
               key={promo.id}
@@ -62,7 +63,7 @@ export function PromoGrid({
                 {favorite ? "★" : "☆"}
               </FavoriteButton>
               <BadgeRow>
-                {promo.mailOrder && <MailOrderBadge order={promo.mailOrder} />}
+                {order && <OrderBadge order={order} />}
                 {promo.event && <EventBadge mention={promo.event} />}
               </BadgeRow>
               <Title>{promo.title}</Title>
@@ -70,9 +71,9 @@ export function PromoGrid({
                 {promo.links[0].author} · {formatPostTime(promo.publishedAt)}
               </Author>
               <Links>
-                {promo.mailOrder && isMailOrderOpen(promo.mailOrder, Date.now()) && (
+                {order?.isOpen && (
                   <a
-                    href={promo.mailOrder.formUrl}
+                    href={order.formUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     {...countOpen("order_form", promo.links[0].source)}

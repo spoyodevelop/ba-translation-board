@@ -115,7 +115,7 @@ export function badgeFilterParams(event: BadgeFilterEvent) {
   };
 }
 
-// 홍보 탭에서 고른 보기다. 보기 ID는 전체·관심 작가·통판·공개된 행사뿐이라 그대로 보낸다.
+// 홍보 탭에서 고른 보기다. 보기 ID는 전체·관심 작가·선입금·통판·공개된 행사뿐이라 그대로 보낸다.
 export type PromoFilterEvent = { view: string; promoCount: number };
 
 export function promoFilterParams(event: PromoFilterEvent) {
