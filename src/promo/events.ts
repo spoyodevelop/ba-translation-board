@@ -22,10 +22,114 @@ export type DoujinEvent = {
 const ilsanComicworldBooth =
   /(?:^|[^A-Za-z])([A-Z]{2})[\s_-]?(\d{2})(?!\d)(?:\s*[-~,.\s]\s*(?:\1[\s_-]?)?(\d{2})(?!\d|\s*(?:월|서코|일코|코|\/\s*\d)))?/;
 
-// 1월과 3월은 코믹월드가 하나뿐이라 "1코", "3코"만 적어도 어느 행사인지 정해진다. 2월은 수원과 부산이 있어 "2코"로는 모른다.
-// "1코스트"나 "냥1코대전쟁"을 행사로 읽지 않게 앞뒤 글자를 본다. 구형 Safari가 읽지 못하는 뒤돌아보기(?<!)는 쓰지 않는다.
-// 2026-12-16에 comicw.net, illustar.net에서 확인했다. 코미케는 언론 보도, 12월 서코 날짜는 참가자 글 기준이다.
-export const doujinEvents: DoujinEvent[] = [
+const dayMs = 24 * 60 * 60_000;
+const noticePeriodDays = 60;
+const aftermathDays = 45;
+
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / dayMs;
+
+// 행사 글이 올라오는 기간이다. 행사 전 홍보부터 끝난 뒤의 통판과 후기까지 본다.
+function postingPeriod(event: { startDate: string; endDate: string }) {
+  return {
+    from: dayNumber(event.startDate) - noticePeriodDays,
+    to: dayNumber(event.endDate) + aftermathDays,
+  };
+}
+
+export type ComicworldRegion = {
+  name: string;
+  // "2월 수코"처럼 지역 이름 대신 쓰는 줄임말이다.
+  nicknames: string[];
+  place: string;
+  boothPattern: RegExp | null;
+};
+
+const ilsan: ComicworldRegion = {
+  name: "일산",
+  nicknames: ["서코", "일코"],
+  place: "일산 킨텍스",
+  boothPattern: ilsanComicworldBooth,
+};
+const suwon: ComicworldRegion = {
+  name: "수원",
+  nicknames: ["수코"],
+  place: "수원메쎄",
+  boothPattern: null,
+};
+const busan: ComicworldRegion = {
+  name: "부산",
+  nicknames: ["부코"],
+  place: "부산 벡스코",
+  boothPattern: null,
+};
+
+export type Comicworld = { round: number; region: ComicworldRegion; startDate: string; endDate: string };
+
+// 회차는 공식 번호이고 행사 ID가 되어 DB에 저장된다. 2026-12-16에 comicw.net에서 확인했다.
+// 끝난 행사도 aftermathDays가 지나기 전에는 지우지 않는다. 먼저 지우면 수원 통판 글의 "2코"가 같은 달 부산으로 이어진다.
+const comicworlds: Comicworld[] = [
+  { round: 341, region: ilsan, startDate: "2027-01-09", endDate: "2027-01-10" },
+  { round: 342, region: suwon, startDate: "2027-02-13", endDate: "2027-02-14" },
+  { round: 343, region: busan, startDate: "2027-02-27", endDate: "2027-02-28" },
+  { round: 344, region: ilsan, startDate: "2027-03-20", endDate: "2027-03-21" },
+];
+
+const yearMonth = (date: string) => date.slice(0, 7);
+const monthOf = (date: string) => Number(date.slice(5, 7));
+
+function postsOverlap(a: Comicworld, b: Comicworld): boolean {
+  const first = postingPeriod(a);
+  const second = postingPeriod(b);
+  return first.from <= second.to && second.from <= first.to;
+}
+
+// "1코"는 그달 코믹월드가 하나일 때만, "수원 코믹월드"는 글이 올라오는 기간에 그 지역 행사가 하나일 때만 어느 행사인지 정해진다.
+// 행사마다 표시해 두면 일정을 더할 때 다른 행사의 표시를 고치는 것을 잊기 쉬워, 일정에서 센다.
+function comicworldTitle(comicworld: Comicworld, schedule: Comicworld[]): RegExp {
+  const { round, region, startDate } = comicworld;
+  const others = schedule.filter((other) => other !== comicworld);
+  const isOnlyOneInMonth = !others.some(
+    (other) => yearMonth(other.startDate) === yearMonth(startDate),
+  );
+  const isOnlyOneInRegion = !others.some(
+    (other) => other.region === region && postsOverlap(other, comicworld),
+  );
+  const month = String.raw`${monthOf(startDate)}\s*월?\s*`;
+  const names = [...region.nicknames, String.raw`(?:코\s*)?${region.name}`];
+  if (isOnlyOneInMonth) names.push("코믹");
+  const patterns = [
+    String.raw`(?:^|\D)${month}(?:${names.join("|")})`,
+    String.raw`코믹월드\s*${round}`,
+  ];
+  // "1코스트"나 "냥1코대전쟁"을 행사로 읽지 않게 앞뒤 글자를 본다. 구형 Safari가 읽지 못하는 뒤돌아보기(?<!)는 쓰지 않는다.
+  if (isOnlyOneInMonth) patterns.push(String.raw`(?:^|[^\d가-힣])${month}코(?=$|[^가-힣]|에|때|용)`);
+  if (isOnlyOneInRegion) patterns.push(String.raw`${region.name}\s*코믹월드`);
+  return new RegExp(patterns.join("|"));
+}
+
+function comicworldEvent(comicworld: Comicworld, schedule: Comicworld[]): DoujinEvent {
+  const { round, region, startDate, endDate } = comicworld;
+  const month = monthOf(startDate);
+  return {
+    id: `comicworld-${round}`,
+    name: `${month}월 ${region.name} 코믹월드`,
+    shortName: `${month}코 ${region.name}`,
+    startDate,
+    endDate,
+    place: region.place,
+    url: "https://comicw.net/",
+    titlePattern: comicworldTitle(comicworld, schedule),
+    boothPattern: region.boothPattern,
+  };
+}
+
+export function comicworldEvents(schedule: Comicworld[]): DoujinEvent[] {
+  return schedule.map((comicworld) => comicworldEvent(comicworld, schedule));
+}
+
+// 2026-12-16에 illustar.net에서 확인했다. 코미케는 언론 보도, 12월 서코 날짜는 참가자 글 기준이다.
+// 12월 서코는 "겨울 서코"처럼 따로 부르는 말이 있어 다른 코믹월드와 묶지 않는다.
+const otherEvents: DoujinEvent[] = [
   {
     id: "comicworld-2026-12",
     name: "12월 서코",
@@ -49,17 +153,6 @@ export const doujinEvents: DoujinEvent[] = [
     boothPattern: null,
   },
   {
-    id: "comicworld-341",
-    name: "1월 일산 코믹월드",
-    shortName: "1코 일산",
-    startDate: "2027-01-09",
-    endDate: "2027-01-10",
-    place: "일산 킨텍스",
-    url: "https://comicw.net/",
-    titlePattern: /(?:^|\D)1\s*월?\s*(?:서코|일코|코일산|코믹|일산)|(?:^|[^\d가-힣])1\s*월?\s*코(?=$|[^가-힣]|에|때|용)|코믹월드\s*341/,
-    boothPattern: ilsanComicworldBooth,
-  },
-  {
     id: "illustar-fes-15",
     name: "일러스타 페스 15",
     shortName: "일러스타 페스 15",
@@ -70,46 +163,13 @@ export const doujinEvents: DoujinEvent[] = [
     titlePattern: /일페|일러스타/,
     boothPattern: null,
   },
-  {
-    id: "comicworld-342",
-    name: "2월 수원 코믹월드",
-    shortName: "2코 수원",
-    startDate: "2027-02-13",
-    endDate: "2027-02-14",
-    place: "수원메쎄",
-    url: "https://comicw.net/",
-    titlePattern: /(?:^|\D)2\s*월?\s*(?:수코|코수원|수원)|수원\s*코믹월드|코믹월드\s*342/,
-    boothPattern: null,
-  },
-  {
-    id: "comicworld-343",
-    name: "2월 부산 코믹월드",
-    shortName: "2코 부산",
-    startDate: "2027-02-27",
-    endDate: "2027-02-28",
-    place: "부산 벡스코",
-    url: "https://comicw.net/",
-    titlePattern: /(?:^|\D)2\s*월?\s*(?:부코|코부산|부산)|부산\s*코믹월드|코믹월드\s*343/,
-    boothPattern: null,
-  },
-  {
-    id: "comicworld-344",
-    name: "3월 일산 코믹월드",
-    shortName: "3코 일산",
-    startDate: "2027-03-20",
-    endDate: "2027-03-21",
-    place: "일산 킨텍스",
-    url: "https://comicw.net/",
-    titlePattern: /(?:^|\D)3\s*월?\s*(?:서코|일코|코일산|코믹|일산)|(?:^|[^\d가-힣])3\s*월?\s*코(?=$|[^가-힣]|에|때|용)|코믹월드\s*344/,
-    boothPattern: ilsanComicworldBooth,
-  },
 ];
 
-const dayMs = 24 * 60 * 60_000;
-const noticePeriodDays = 60;
-const aftermathDays = 45;
+export const doujinEvents: DoujinEvent[] = [
+  ...otherEvents,
+  ...comicworldEvents(comicworlds),
+].sort((a, b) => a.startDate.localeCompare(b.startDate));
 
-const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / dayMs;
 const koreanDayNumber = (time: number) => Math.floor((time + 9 * 60 * 60_000) / dayMs);
 
 export type EventMention = { eventId: string; booth: string | null };
@@ -132,12 +192,10 @@ function findBooth(event: DoujinEvent, title: string): string | null {
 function findNamedEvent(text: string, publishedAt: string): DoujinEvent | null {
   const posted = koreanDayNumber(Date.parse(publishedAt));
   return (
-    doujinEvents.find(
-      (event) =>
-        posted >= dayNumber(event.startDate) - noticePeriodDays &&
-        posted <= dayNumber(event.endDate) + aftermathDays &&
-        event.titlePattern.test(text),
-    ) ?? null
+    doujinEvents.find((event) => {
+      const { from, to } = postingPeriod(event);
+      return posted >= from && posted <= to && event.titlePattern.test(text);
+    }) ?? null
   );
 }
 

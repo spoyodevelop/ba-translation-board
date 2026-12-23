@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { daysUntilEvent, findEvent, findEventMention } from "../src/promo/events.ts";
+import { comicworldEvents, daysUntilEvent, findEvent, findEventMention } from "../src/promo/events.ts";
+import type { ComicworldRegion } from "../src/promo/events.ts";
 
 const december = "2026-12-14T00:00:00.000Z";
 
@@ -38,10 +39,32 @@ test("1월과 3월 행사는 줄여 쓴 이름으로도 찾는다", () => {
   assert.equal(inTitle("[3코] 예시 부스", "2027-03-01T00:00:00.000Z")?.eventId, "comicworld-344");
 });
 
-test("줄여 쓴 이름과 비슷한 말이나 두 행사가 겹치는 이름은 잇지 않는다", () => {
+test("같은 달에 코믹월드가 둘이면 지역이나 회차가 있을 때만 잇는다", () => {
+  const february = "2027-02-01T00:00:00.000Z";
+  for (const title of ["2코 예시 굿즈", "[2월코믹] 예시 굿즈"]) assert.equal(inTitle(title, february), null, title);
+  for (const title of ["2코 수원 예시", "2코수원 예시", "2월 수코 예시", "수원 코믹월드 예시", "코믹월드 342 예시"])
+    assert.equal(inTitle(title, february)?.eventId, "comicworld-342", title);
+  for (const title of ["2코 부산 예시", "2부코 예시"])
+    assert.equal(inTitle(title, february)?.eventId, "comicworld-343", title);
+});
+
+test("월 없이 지역만 적은 이름은 글이 올라오는 기간이 겹치는 같은 지역 행사가 없을 때만 잇는다", () => {
+  const region: ComicworldRegion = { name: "예시", nicknames: [], place: "", boothPattern: null };
+  const on = (round: number, date: string) => ({ round, region, startDate: date, endDate: date });
+  const matched = (...dates: string[]) =>
+    comicworldEvents(dates.map((date, index) => on(index + 1, date)))
+      .filter((event) => event.titlePattern.test("예시 코믹월드 부스"))
+      .map((event) => event.startDate);
+  assert.deepEqual(matched("2027-02-13", "2027-08-14"), ["2027-02-13", "2027-08-14"]);
+  assert.deepEqual(matched("2027-02-13", "2027-04-10"), []);
+  // 하루라도 겹치면 어느 행사 글인지 모르는 날이 생긴다. 60일 전과 45일 뒤를 더한 105일이 경계다.
+  assert.deepEqual(matched("2027-02-13", "2027-05-29"), []);
+  assert.deepEqual(matched("2027-02-13", "2027-05-30"), ["2027-02-13", "2027-05-30"]);
+});
+
+test("줄여 쓴 이름과 비슷한 말은 잇지 않는다", () => {
   for (const title of ["1코스트 스킬", "냥1코대전쟁", "3성 1111 코토네", "11코 예시", "21코믹 예시"])
     assert.equal(inTitle(title, "2026-12-22T00:00:00.000Z"), null, title);
-  assert.equal(inTitle("[2코] 예시 부스", "2027-02-01T00:00:00.000Z"), null);
 });
 
 test("어느 행사인지 모르거나 시기가 맞지 않으면 잇지 않는다", () => {
