@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import styled from "@emotion/styled";
 import { schoolDisplayName } from "../../recap/schools.ts";
 import type { CharacterSpotlight } from "../../recap/types.ts";
+import { addressLink } from "../addressLink.ts";
+import { searchForStudents } from "../boardAddress.ts";
 import { colors } from "../theme.ts";
 import { CharacterThumb } from "./CharacterThumb.tsx";
 import { SchoolEmblem } from "./SchoolEmblem.tsx";
@@ -103,12 +105,15 @@ export function CharacterSpotlightSection({
                 </CharTitle>
               </div>
             </SpotlightIdentity>
-            <BoardLinkButton
-              type="button"
-              onClick={() => onOpenCharacterInBoard(current.id)}
-            >
-              이야기 보러 가기 →
-            </BoardLinkButton>
+            <SpotlightLinks>
+              <StudentLink {...addressLink(searchForStudents(current.id))}>프로필 보기</StudentLink>
+              <BoardLinkButton
+                type="button"
+                onClick={() => onOpenCharacterInBoard(current.id)}
+              >
+                이야기 보러 가기 →
+              </BoardLinkButton>
+            </SpotlightLinks>
           </SpotlightTop>
 
           <MetricsRow>
@@ -288,6 +293,27 @@ const RankPill = styled.span`
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+`;
+
+const SpotlightLinks = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
+const StudentLink = styled.a`
+  padding: 9px 15px;
+  border: 1px solid ${colors.border};
+  border-radius: 9px;
+  color: ${colors.text};
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover {
+    border-color: ${colors.accent};
+    color: ${colors.textStrong};
+  }
 `;
 
 const BoardLinkButton = styled.button`

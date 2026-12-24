@@ -7,10 +7,16 @@ import type { Badge, BadgeCatalog, BadgeKind } from "./badges.ts";
 const tabParam = "tab";
 const promoTabValue = "promo";
 const promoParam = "promo";
+const studentsTabValue = "students";
+// 퀴즈는 탭이 아니지만 다른 탭으로 가면 함께 지워지도록 같은 파라미터를 쓴다.
+const quizTabValue = "quiz";
+const studentParam = "student";
 const artistParam = "artist";
 const badgeParam = "badge";
 const viewParam = "view";
 const recap2026Value = "recap-2026";
+const allStudentsValue = "all";
+const studentQuizValue = "quiz";
 // 기존 board 탭은 예전 주소(/) 그대로 둔다.
 const defaultBoard = legacyBoard;
 // 팔로우한 작가 전부를 보는 값이다. 작가 키에는 항상 `:`가 있어 겹치지 않는다.
@@ -18,8 +24,8 @@ const followedArtistsValue = "followed";
 // 이름을 바꾸기 전에 공유된 group: 링크.
 const legacyBadgeKinds: Record<string, BadgeKind> = { group: "club" };
 
-// 홍보는 글 목록이 아니라 카드 화면이라 Board에 넣지 않고 탭으로만 둔다.
-export type TabId = Board | typeof promoTabValue;
+// 홍보와 학생 명부는 글 목록이 아니라 Board에 넣지 않고 탭으로만 둔다.
+export type TabId = Board | typeof promoTabValue | typeof studentsTabValue;
 
 export type ArtistFilter =
   | { kind: "artist"; key: string }
@@ -44,6 +50,8 @@ export function searchForBoard(search: string, board: Board): string {
     // 작가는 탭마다 다르므로 탭을 바꾸면 작가 필터를 지운다. 캐릭터 뱃지는 탭과 상관없어 남긴다.
     params.delete(artistParam);
     params.delete(promoParam);
+    params.delete(studentParam);
+    params.delete(viewParam);
     if (board === defaultBoard) params.delete(tabParam);
     else params.set(tabParam, board);
   });
@@ -64,8 +72,55 @@ export function searchForPromo(promoId?: string): string {
   return `?${params}`;
 }
 
+export function isStudentsTabFromSearch(search: string): boolean {
+  return new URLSearchParams(search).get(tabParam) === studentsTabValue;
+}
+
+export function studentFromSearch(search: string): string | null {
+  return new URLSearchParams(search).get(studentParam);
+}
+
+// 전체 목록을 주소에 둬야 학생을 보고 뒤로 왔을 때 질문이 아니라 보던 목록으로 돌아온다.
+export function isAllStudentsFromSearch(search: string): boolean {
+  return new URLSearchParams(search).get(viewParam) === allStudentsValue;
+}
+
+export function searchForAllStudents(): string {
+  return `?${new URLSearchParams({ [tabParam]: studentsTabValue, [viewParam]: allStudentsValue })}`;
+}
+
+export function isStudentQuizFromSearch(search: string): boolean {
+  return new URLSearchParams(search).get(viewParam) === studentQuizValue;
+}
+
+// 첫 화면에서 고른 학생은 프로필보다 퀴즈를 먼저 연다. 뱃지나 결산에서 온 사람은 바로 프로필을 본다.
+export function searchForStudentQuiz(studentId: string): string {
+  const params = new URLSearchParams({
+    [tabParam]: studentsTabValue,
+    [studentParam]: studentId,
+    [viewParam]: studentQuizValue,
+  });
+  return `?${params}`;
+}
+
+// 학생을 고르지 않으면 어떤 학생을 좋아하는지 묻는 첫 화면이다.
+export function searchForStudents(studentId?: string): string {
+  const params = new URLSearchParams({ [tabParam]: studentsTabValue });
+  if (studentId) params.set(studentParam, studentId);
+  return `?${params}`;
+}
+
+export function isQuizFromSearch(search: string): boolean {
+  return new URLSearchParams(search).get(tabParam) === quizTabValue;
+}
+
+export function searchForQuiz(): string {
+  return `?${new URLSearchParams({ [tabParam]: quizTabValue })}`;
+}
+
 export function searchForTab(search: string, tab: TabId): string {
   if (tab === promoTabValue) return searchForPromo();
+  if (tab === studentsTabValue) return searchForStudents();
   return searchForBoard(search, tab);
 }
 

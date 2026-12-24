@@ -115,6 +115,21 @@ export function badgeFilterParams(event: BadgeFilterEvent) {
   };
 }
 
+// 명부에서 학생 페이지를 연 것이다. 학생은 공개 정보라 뱃지와 같은 이름으로 보낸다.
+export type ViewStudentEvent = { studentId: string };
+
+export function viewStudentParams(event: ViewStudentEvent) {
+  return { badge_kind: "character", badge_id: event.studentId };
+}
+
+// 명부에서 연 글이다. 탭 목록의 순서·페이지 통계와 섞이지 않게 open_post와 나눈다.
+// 어느 학생 페이지였는지는 보내지 않는다.
+export type OpenStudentPostEvent = { board: Board; source: Source };
+
+export function openStudentPostParams(event: OpenStudentPostEvent) {
+  return { board: event.board, post_source: event.source };
+}
+
 // 홍보 탭에서 고른 보기다. 보기 ID는 전체·관심 작가·선입금·통판·공개된 행사뿐이라 그대로 보낸다.
 export type PromoFilterEvent = { view: string; promoCount: number };
 
@@ -217,6 +232,14 @@ export function trackBadgeFilter(event: BadgeFilterEvent) {
 
 export function trackFollowArtist(event: FollowArtistEvent) {
   send("follow_artist", followArtistParams(event));
+}
+
+export function trackViewStudent(event: ViewStudentEvent) {
+  send("view_student", viewStudentParams(event));
+}
+
+export function trackOpenStudentPost(event: OpenStudentPostEvent) {
+  send("open_student_post", openStudentPostParams(event));
 }
 
 export function trackPromoFilter(event: PromoFilterEvent) {

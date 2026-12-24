@@ -4,14 +4,14 @@ import sharp from "sharp";
 import { characters } from "../src/characters/characterList.ts";
 import { schoolNames } from "../src/recap/schools.ts";
 
-// 결산 화면의 캐릭터 섬네일을 SchaleDB 그림에서 한 번만 받아 직접 호스팅한다.
+// 결산과 학생 명부의 캐릭터 섬네일을 SchaleDB 그림에서 한 번만 받아 직접 호스팅한다.
 // 핫링크는 SchaleDB 트래픽을 쓰고 경로가 바뀌면 깨지므로 피한다.
 // SchaleDB에 없는 NPC와 학원은 건너뛰고 목록만 출력한다. 손으로 같은 경로에 넣으면 된다.
 
 const SCHALE = "https://schaledb.com";
 const OUTPUT_DIR = path.resolve(process.cwd(), "public/recap-2026/characters");
 const SCHOOL_OUTPUT_DIR = path.resolve(process.cwd(), "public/recap-2026/schools");
-// 96px까지 크게 보여도 2배 밀도를 채우는 크기. 원본은 200×226 상반신이고, 아이콘은 120px뿐이라 흐리다.
+// 가장 크게 쓰는 96px 표시를 2배 밀도로 채우는 크기. 원본은 200×226 상반신이고, 아이콘은 120px뿐이라 흐리다.
 const SIZE = 192;
 // 운영자가 직접 준비한 이미지다. SchaleDB에 나중에 생겨도 덮어쓰지 않는다.
 const PROVIDED = new Set(["ikumi", "mami"]);
