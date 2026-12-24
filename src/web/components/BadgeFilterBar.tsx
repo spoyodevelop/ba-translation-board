@@ -1,5 +1,7 @@
 import styled from "@emotion/styled";
 import type { Badge } from "../badges";
+import { addressLink } from "../addressLink.ts";
+import { searchForStudents } from "../boardAddress.ts";
 import { colors } from "../theme";
 
 type Props = {
@@ -13,12 +15,23 @@ export function BadgeFilterBar({ badge, onClear }: Props) {
       <span>
         <strong>{badge.name}</strong> 글만 보는 중
       </span>
-      <button type="button" onClick={onClear}>
-        전체 보기
-      </button>
+      <Actions>
+        {badge.kind === "character" && (
+          <a {...addressLink(searchForStudents(badge.id))}>프로필 보기</a>
+        )}
+        <button type="button" onClick={onClear}>
+          전체 보기
+        </button>
+      </Actions>
     </Bar>
   );
 }
+
+const Actions = styled.div`
+  display: flex;
+  flex: none;
+  gap: 6px;
+`;
 
 const Bar = styled.div`
   display: flex;
@@ -34,14 +47,15 @@ const Bar = styled.div`
   strong {
     color: ${colors.textStrong};
   }
+  a,
   button {
-    flex: none;
     padding: 6px 10px;
     border: 1px solid ${colors.border};
     border-radius: 6px;
     background: ${colors.button};
     color: ${colors.textStrong};
     font: inherit;
+    text-decoration: none;
     cursor: pointer;
   }
 

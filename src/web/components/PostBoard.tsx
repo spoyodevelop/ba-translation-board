@@ -23,11 +23,12 @@ import type { FollowedArtist } from "../personalState.ts";
 import { ArtistFilterBar } from "./ArtistFilterBar";
 import { pageSize } from "../config";
 import { dateRange, pageForDate } from "../dateJump.ts";
+import { groupPosts } from "../groupPosts.ts";
+import type { PostGroup } from "../groupPosts.ts";
 import { DateJump } from "./DateJump";
 import { colors } from "../theme";
 import { Pagination } from "./Pagination";
 import { PostGroupItem } from "./PostGroupItem";
-import type { GroupArtist } from "./PostGroupItem";
 
 type Props = {
   posts: Post[];
@@ -380,62 +381,6 @@ export function PostBoard({
       )}
     </Board>
   );
-}
-
-type PostGroup = {
-  key: string;
-  posts: Post[];
-  artists: Omit<GroupArtist, "groupCount" | "followed">[];
-  badges: Badge[];
-  publishedAt: number;
-};
-
-function groupPosts(
-  posts: Post[],
-  postArtists: PostArtist[],
-  badgeCatalog: BadgeCatalog,
-): PostGroup[] {
-  const artistsByPost = new Map<string, PostArtist[]>();
-  for (const artist of postArtists) {
-    const list = artistsByPost.get(artist.postId) || [];
-    list.push(artist);
-    artistsByPost.set(artist.postId, list);
-  }
-  const groups = new Map<string, Post[]>();
-  for (const post of posts) {
-    const key = post.duplicateGroupId || `post:${post.id}`;
-    const group = groups.get(key) || [];
-    group.push(post);
-    groups.set(key, group);
-  }
-
-  return [...groups.entries()]
-    .map(([key, groupedPosts]) => ({
-      key,
-      posts: groupedPosts.sort(
-        (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
-      ),
-      artists: groupArtists(groupedPosts, artistsByPost),
-      badges: badgeCatalog.findBadges(groupedPosts),
-      publishedAt: Math.max(
-        ...groupedPosts.map((post) => Date.parse(post.publishedAt)),
-      ),
-    }))
-    .sort((a, b) => b.publishedAt - a.publishedAt);
-}
-
-// 같은 번역이 두 사이트에 올라와 출처가 달라도 작가는 한 번만 보인다.
-function groupArtists(
-  posts: Post[],
-  artistsByPost: Map<string, PostArtist[]>,
-): PostGroup["artists"] {
-  const artists = new Map<string, string>();
-  for (const post of posts) {
-    for (const artist of artistsByPost.get(post.id) || []) {
-      if (!artists.has(artist.key)) artists.set(artist.key, artist.name);
-    }
-  }
-  return [...artists].map(([key, name]) => ({ key, name }));
 }
 
 type SearchField = "title" | "author";

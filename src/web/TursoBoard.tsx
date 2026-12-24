@@ -9,7 +9,9 @@ import {
   artistFilterFromSearch,
   badgeFromSearch,
   isPromoTabFromSearch,
+  isQuizFromSearch,
   isRecapFromSearch,
+  isStudentsTabFromSearch,
   searchForBoard,
   searchForBoardFromRecap,
   searchForRecap,
@@ -20,6 +22,8 @@ import { Recap2026Page } from "./recap/Recap2026Page.tsx";
 import { IssueReportButton } from "./components/IssueReportButton";
 import { PostBoard } from "./components/PostBoard";
 import { PromoPage } from "./components/PromoPage";
+import { QuizPage } from "./students/QuizPage";
+import { StudentsPage } from "./students/StudentsPage";
 import { Shell } from "./components/Shell";
 import { createBadgeCatalog } from "./badges.ts";
 import { isComicTitle } from "./comicTitles.ts";
@@ -104,6 +108,29 @@ export function TursoBoard() {
       <PromoPage
         search={search}
         personal={personal}
+        onSelectTab={(tab) => navigateSearch((current) => searchForTab(current, tab))}
+        onOpenRecap={openRecap}
+      />
+    );
+  }
+
+  if (isStudentsTabFromSearch(search)) {
+    return (
+      <StudentsPage
+        search={search}
+        personal={personal}
+        badgeCatalog={badgeCatalog}
+        onSelectTab={(tab) => navigateSearch((current) => searchForTab(current, tab))}
+        onOpenRecap={openRecap}
+      />
+    );
+  }
+
+  if (isQuizFromSearch(search)) {
+    return (
+      <QuizPage
+        personal={personal}
+        badgeCatalog={badgeCatalog}
         onSelectTab={(tab) => navigateSearch((current) => searchForTab(current, tab))}
         onOpenRecap={openRecap}
       />
