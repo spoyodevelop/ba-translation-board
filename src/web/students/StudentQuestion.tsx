@@ -42,25 +42,25 @@ export function StudentQuestion({ stories }: { stories: StoriesByStudent | null 
           openCertainMatch();
         }}
       >
-        <label htmlFor="student-search">좋아하는 학생 있어요?</label>
-        <p>최근 {postRetentionMonths}개월 동안 글이 얼마나 올라왔는지 찾아 드릴게요.</p>
+        <label htmlFor="student-search">누구 글이 궁금하세요?</label>
+        <p>이름을 적으면 최근 {postRetentionMonths}개월 인기 글이랑 통계를 보여줘요.</p>
         <Search
           id="student-search"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           autoComplete="off"
-          placeholder="학생 이름"
+          placeholder="학생 이름 입력"
         />
       </Ask>
       {isAsking && (
         <Browse>
-          <a {...addressLink(searchForAllStudents())}>모두 좋아해요</a>
+          <a {...addressLink(searchForAllStudents())}>전체 학생 목록 보기</a>
         </Browse>
       )}
       {!isAsking && matches.length === 0 && (
         <NotFound role="status">
-          그 이름은 못 찾았어요. 별명 말고 이름으로 찾아보세요.
+          못 찾았어요. 별명 말고 이름으로 찾아보세요.
         </NotFound>
       )}
       {matches.length > 0 && (

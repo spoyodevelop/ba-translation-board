@@ -16,6 +16,7 @@ import {
 import { CharacterThumb } from "../recap/CharacterThumb.tsx";
 import { SchoolEmblem } from "../recap/SchoolEmblem.tsx";
 import { colors } from "../theme";
+import { withObjectParticle } from "./particles.ts";
 import { StoryItem } from "./StoryItem";
 import type { OpenStoryPost } from "./StoryItem";
 import { studentProfile, weeklyCounts } from "./studentStories.ts";
@@ -93,15 +94,15 @@ export function StudentProfileView({
         </div>
       </Identity>
       <Answer>
-        {stories.length === 0 && "최근 글 제목에서는 아직 못 찾았어요."}
+        {stories.length === 0 && `최근 ${postRetentionMonths}개월 글 제목에는 아직 안 나왔어요.`}
         {stories.length > 0 && (
           <>
-            최근 {postRetentionMonths}개월 동안 <b>{stories.length.toLocaleString("ko-KR")}편</b>
-            이 올라왔어요.
+            최근 {postRetentionMonths}개월간 <b>{stories.length.toLocaleString("ko-KR")}편</b>{" "}
+            올라왔어요.
             {rank <= highestRanks && (
               <>
                 {" "}
-                학생 중 <b>{rank}번째</b>로 많아요.
+                전체 <b>{rank}위</b>예요.
               </>
             )}
           </>
@@ -129,20 +130,20 @@ export function StudentProfileView({
         <Section title="주별 글 수">
           <WeeklyChart weeks={weeks} />
           <Note>
-            첫 주와 이번 주는 며칠치만 담겨 있을 수 있어요.
+            첫 주와 이번 주는 일부 날짜만 집계돼요.
             {creativeStartedLater &&
               ` 창작 글은 ${monthDay.format(oldest.creative!)}부터 모았어요.`}
           </Note>
         </Section>
       )}
       {profile.popular.length > 0 && (
-        <Section title="추천이 많은 글">{storyList(profile.popular)}</Section>
+        <Section title="추천 많은 글">{storyList(profile.popular)}</Section>
       )}
       {profile.recent.length > 0 && (
         <Section title="최근 글">{storyList(profile.recent)}</Section>
       )}
       {profile.friends.length > 0 && (
-        <Section title="함께 자주 나온 학생">
+        <Section title="자주 같이 나온 학생">
           <Pills>
             {profile.friends.map((friend) => (
               <a key={friend.id} {...addressLink(searchForStudents(friend.id))}>
@@ -154,7 +155,7 @@ export function StudentProfileView({
         </Section>
       )}
       {profile.artists.length > 0 && (
-        <Section title="자주 그린 원작 작가">
+        <Section title={`${withObjectParticle(student.name)} 자주 그린 작가`}>
           <Pills>
             {profile.artists.map((artist) => (
               <a
@@ -165,7 +166,7 @@ export function StudentProfileView({
               </a>
             ))}
           </Pills>
-          <Note>번역 글에 적힌 원작 출처로 찾았어요.</Note>
+          <Note>번역 글의 원작 출처 기준이에요.</Note>
         </Section>
       )}
     </article>

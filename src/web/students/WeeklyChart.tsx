@@ -18,12 +18,18 @@ function weekLabel(weekStart: string): string {
   return `${Number(month)}.${Number(day)}`;
 }
 
+function weekRange(weekStart: string): string {
+  const end = new Date(`${weekStart}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return `${weekLabel(weekStart)} ~ ${weekLabel(end.toISOString().slice(0, 10))}`;
+}
+
 export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
   const [pointed, setPointed] = useState<WeekCount | null>(null);
   const peak = weeks.reduce((best, week) => (total(week) > total(best) ? week : best));
   const shown = pointed ?? peak;
-  let shownLabel = `${weekLabel(shown.weekStart)}부터 한 주`;
-  if (pointed === null) shownLabel = `가장 많았던 주 · ${shownLabel}`;
+  let shownLabel = weekRange(shown.weekStart);
+  if (pointed === null) shownLabel = `최다 주간 · ${shownLabel}`;
   return (
     <>
       <Readout>

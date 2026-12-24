@@ -16,7 +16,7 @@ import {
 } from "../src/web/boardAddress.ts";
 import type { PostGroup } from "../src/web/groupPosts.ts";
 import { nextRound, startRound } from "../src/web/students/higherLowerRound.ts";
-import { quizVerdict } from "../src/web/students/quizRound.ts";
+import { quizVerdict } from "../src/web/students/quizVerdict.ts";
 import { addCorrect, readBest, saveBest, startScore } from "../src/web/students/quizScore.ts";
 import {
   certainMatch,
@@ -230,12 +230,11 @@ function rankedStories(studentCount: number) {
   return storiesByStudent({ translation, creative: [] });
 }
 
-test("퀴즈는 편수가 많은 쪽이 정답이다", () => {
-  const stories = rankedStories(2);
-  const pair = [student("s0", "가", null), student("s1", "나", null)];
-  const countOf = (id: string) => stories.get(id)!.length;
-  assert.equal(quizVerdict(pair, countOf, "s0"), "정답이에요!");
-  assert.equal(quizVerdict(pair, countOf, "s1"), "아쉬워요! 반대쪽이었어요.");
+test("퀴즈 결과는 많은 쪽과 편수 차이를 받침에 맞는 조사로 알려 준다", () => {
+  const mika = { name: "미카", count: 20 };
+  const shun = { name: "슌", count: 8 };
+  assert.equal(quizVerdict(true, mika, shun), "맞았어요! 미카가 12편 더 많았어요.");
+  assert.equal(quizVerdict(false, mika, { ...shun, count: 25 }), "틀렸어요. 슌이 5편 더 많았어요.");
 });
 
 test("덱을 다 쓸 때까지 같은 학생이 다시 나오지 않는다", () => {
