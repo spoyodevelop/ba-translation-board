@@ -8,7 +8,8 @@ import { searchForStudents } from "../boardAddress.ts";
 import { colors } from "../theme";
 import { QuizActions, QuizFrame } from "./QuizLayout";
 import { QuizPair } from "./QuizPair";
-import { nextQuizRound, quizVerdict } from "./quizRound.ts";
+import { nextQuizRound } from "./quizRound.ts";
+import { quizVerdict } from "./quizVerdict.ts";
 import type { StoriesByStudent } from "./studentStories.ts";
 
 export function StudentQuiz({
@@ -27,7 +28,7 @@ export function StudentQuiz({
   if (round === null || rival === undefined) {
     return (
       <QuizFrame>
-        <h2>최근 글 제목에서는 아직 못 찾았어요.</h2>
+        <h2>최근 {postRetentionMonths}개월 글 제목에는 아직 안 나왔어요.</h2>
         <QuizActions>
           <a {...profileLink}>{student.name} 프로필 보기 →</a>
         </QuizActions>
@@ -38,8 +39,12 @@ export function StudentQuiz({
   const countOf = (id: string) => stories.get(id)?.length ?? 0;
   const pair = round.rivalFirst ? [rival, student] : [student, rival];
   const isAnswered = chosenId !== null;
-  let guide = `최근 ${postRetentionMonths}개월 동안 올라온 번역·창작 글로 세요.`;
-  if (chosenId !== null) guide = quizVerdict(pair, countOf, chosenId);
+  let guide = `최근 ${postRetentionMonths}개월 번역·창작 합산 기준이에요.`;
+  if (chosenId !== null) {
+    const [first, second] = pair.map(({ id, name }) => ({ name, count: countOf(id) }));
+    const isCorrect = countOf(chosenId) === Math.max(first.count, second.count);
+    guide = quizVerdict(isCorrect, first, second);
+  }
 
   function askAgain(previousRivalId: string) {
     setRound(nextQuizRound(student.id, stories, previousRivalId));
@@ -48,7 +53,7 @@ export function StudentQuiz({
 
   return (
     <QuizFrame>
-      <h2>누구 글이 더 많을까요?</h2>
+      <h2>누가 더 많이 나왔을까요?</h2>
       <p role="status">{guide}</p>
       <QuizPair pair={pair} countOf={countOf} chosenId={chosenId} onChoose={setChosenId} />
       <QuizActions>

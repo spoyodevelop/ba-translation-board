@@ -83,8 +83,8 @@ export function StudentsPage({
       {asksFirst && <StudentQuestion stories={loading ? null : stories} />}
       {(showsAll || showsProfile) && (
         <Note>
-          최근 {postRetentionMonths}개월의 번역·창작 글을 학생별로 모았어요. 제목에 나온 이름으로
-          찾아서 빠지거나 잘못 들어간 글이 있을 수 있어요.
+          최근 {postRetentionMonths}개월 번역·창작 글을 학생별로 모았어요. 제목 기준이라 빠지거나
+          잘못 들어간 글이 있을 수 있어요.
         </Note>
       )}
       {!asksFirst && loading && <p role="status">불러오는 중…</p>}

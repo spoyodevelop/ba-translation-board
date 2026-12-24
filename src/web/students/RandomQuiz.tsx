@@ -9,6 +9,7 @@ import { HigherLowerPair } from "./HigherLowerPair";
 import { nextRound, startRound } from "./higherLowerRound.ts";
 import type { HigherLowerRound } from "./higherLowerRound.ts";
 import { QuizActions, QuizFrame } from "./QuizLayout";
+import { quizVerdict } from "./quizVerdict.ts";
 import { addCorrect, readBest, saveBest, startScore } from "./quizScore.ts";
 import type { QuizScore } from "./quizScore.ts";
 import { StoryItem } from "./StoryItem";
@@ -33,11 +34,11 @@ function keepBest(best: number) {
 
 type Guess = "more" | "fewer";
 
-function resultText(isCorrect: boolean, { streak, isNewBest }: QuizScore): string {
-  if (isCorrect) return "정답이에요!";
-  if (isNewBest) return `새 최고 기록이에요! ${streak}문제 연속으로 맞혔어요.`;
-  if (streak > 0) return `아쉬워요! ${streak}문제까지 연속으로 맞혔어요.`;
-  return "아쉬워요! 다시 도전해 보세요.";
+// 판이 끝났을 때만 덧붙인다. 한 문제도 못 맞혔으면 적을 기록이 없다.
+function finalScoreText({ streak, isNewBest }: QuizScore): string {
+  if (isNewBest) return ` 그래도 ${streak}연속으로 최고 기록을 깼어요!`;
+  if (streak > 0) return ` 이번엔 ${streak}문제 연속으로 맞혔어요.`;
+  return "";
 }
 
 export function RandomQuiz({
@@ -71,10 +72,10 @@ export function RandomQuiz({
   if (!round || !left || !right) {
     return (
       <QuizFrame>
-        <h2>지금은 낼 문제가 없어요.</h2>
+        <h2>낼 문제가 없어요.</h2>
         <QuizActions>
           <button type="button" onClick={restart}>
-            다시 해 보기
+            다시 시도
           </button>
         </QuizActions>
       </QuizFrame>
@@ -90,8 +91,17 @@ export function RandomQuiz({
   const answer: Guess = rightCount > leftCount ? "more" : "fewer";
   const isAnswered = guess !== null;
   const isCorrect = guess === answer;
-  let guide = "디시·아카에 올라온 창작물만 셌어요.";
-  if (isAnswered) guide = resultText(isCorrect, score);
+  // 프로필로 나가면 연속 기록이 사라지므로 판이 끝났을 때만 권한다.
+  const isOver = isAnswered && !isCorrect;
+  let guide = "두 커뮤니티에 올라온 창작물만 셌어요.";
+  if (isAnswered) {
+    guide = quizVerdict(
+      isCorrect,
+      { name: left.name, count: leftCount },
+      { name: right.name, count: rightCount },
+    );
+  }
+  if (isOver) guide += finalScoreText(score);
 
   function choose(next: Guess) {
     setGuess(next);
@@ -109,19 +119,19 @@ export function RandomQuiz({
 
   return (
     <QuizFrame>
-      <Period>최근 {postRetentionMonths}달</Period>
+      <Period>최근 {postRetentionMonths}개월</Period>
       <h2>
-        {right.name} 창작물은
+        {right.name} 창작물
         <br />
-        {left.name}보다 많았을까요?
+        {left.name}보다 많았을까?
       </h2>
-      <p role="status">{guide}</p>
+      <Guide role="status">{guide}</Guide>
       <Score>
         <span>
-          연속 정답 <strong>{score.streak}</strong>
+          연속 <strong>{score.streak}</strong>
         </span>
         <span>
-          최고 기록 <strong>{score.best}</strong>
+          최고 <strong>{score.best}</strong>
         </span>
       </Score>
       <HigherLowerPair
@@ -133,10 +143,10 @@ export function RandomQuiz({
         {!isAnswered && (
           <>
             <button type="button" onClick={() => choose("more")}>
-              ▲ 더 많았어요
+              ▲ 더 많았다
             </button>
             <button type="button" onClick={() => choose("fewer")}>
-              ▼ 더 적었어요
+              ▼ 더 적었다
             </button>
           </>
         )}
@@ -148,12 +158,18 @@ export function RandomQuiz({
       </Answers>
       {isAnswered && latest && (
         <Latest>
-          <h3>가장 최근에 올라온 {right.name} 창작물</h3>
+          <h3>{right.name} 최근 창작물</h3>
           <StoryItem story={latest} visitedPostIds={visitedPostIds} onOpenPost={onOpenPost} />
         </Latest>
       )}
       <QuizActions>
-        <a {...addressLink(searchForStudents())}>내 최애 학생 찾아보기 →</a>
+        {!isOver && <a {...addressLink(searchForStudents())}>학생 명부 보러 가기 →</a>}
+        {isOver &&
+          [left, right].map(({ id, name }) => (
+            <a key={id} {...addressLink(searchForStudents(id))}>
+              {name} 프로필 보기 →
+            </a>
+          ))}
       </QuizActions>
     </QuizFrame>
   );
@@ -168,6 +184,13 @@ const Period = styled.div`
   color: ${colors.accentSurfaceText};
   font-size: 15px;
   font-weight: 800;
+`;
+
+/* 결과가 두 줄이 되어도 아래 버튼이 밀리지 않게 두 줄 자리를 비워 둔다. */
+const Guide = styled.p`
+  display: grid;
+  align-content: center;
+  min-height: 3.2em;
 `;
 
 /* 답하기 전후의 버튼이 같은 자리와 높이를 써야 연달아 풀 때 화면이 흔들리지 않는다. */

@@ -1,4 +1,3 @@
-import type { Character } from "../../characters/characterList.ts";
 import { pickRival } from "./studentStories.ts";
 import type { StoriesByStudent } from "./studentStories.ts";
 
@@ -13,14 +12,4 @@ export function nextQuizRound(
   const rivalId = pickRival(studentId, stories, previousRivalId, Math.random);
   if (rivalId === null) return null;
   return { studentId, rivalId, rivalFirst: Math.random() < 0.5 };
-}
-
-export function quizVerdict(
-  pair: Character[],
-  countOf: (studentId: string) => number,
-  chosenId: string,
-): string {
-  const most = Math.max(...pair.map(({ id }) => countOf(id)));
-  if (countOf(chosenId) === most) return "정답이에요!";
-  return "아쉬워요! 반대쪽이었어요.";
 }
