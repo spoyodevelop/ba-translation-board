@@ -3,7 +3,7 @@ import styled from "@emotion/styled";
 import { characters } from "../../characters/characterList.ts";
 import { postRetentionMonths } from "../../shared/post.ts";
 import { addressLink } from "../addressLink.ts";
-import { searchForAllStudents, searchForStudentQuiz } from "../boardAddress.ts";
+import { searchForAllStudents, searchForStudents } from "../boardAddress.ts";
 import { navigateSearch } from "../hooks/useAddressSearch.ts";
 import { colors } from "../theme";
 import { StudentCards } from "./StudentCards";
@@ -29,7 +29,7 @@ export function StudentQuestion({ stories }: { stories: StoriesByStudent | null 
   function openCertainMatch() {
     const certain = certainMatch(matches, query);
     if (certain === null) return;
-    navigateSearch(() => searchForStudentQuiz(certain.id));
+    navigateSearch(() => searchForStudents(certain.id));
     window.scrollTo({ top: 0 });
   }
 
@@ -64,11 +64,10 @@ export function StudentQuestion({ stories }: { stories: StoriesByStudent | null 
         </NotFound>
       )}
       {matches.length > 0 && (
-        // 편수를 적으면 다음 화면의 퀴즈 답이 드러난다.
         <StudentCards
           students={matches.slice(0, maxMatches)}
           stories={null}
-          searchFor={searchForStudentQuiz}
+          searchFor={searchForStudents}
         />
       )}
     </>
