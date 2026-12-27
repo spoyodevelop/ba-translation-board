@@ -2294,6 +2294,52 @@ test("a blocked DC body pauses only DC bodies for twenty minutes and leaves the 
   });
 });
 
+test("an Arca article answering 451 is requested once and neither fails the job nor reports an error", async () => {
+  await database(async (client, db) => {
+    let bodies = 0;
+    const reports: string[] = [];
+    await db.posts.upsert([post("arca", 1)]);
+    for (const entry of await db.state.list())
+      await db.state.saveCollection({ ...entry, historyBackfilled: true });
+    const runtime = createWorkerRuntime({
+      boards: ["translation"],
+      loadCreativeAliases: noAliases,
+      evaluateTitles: rejectTitlePairs,
+      client,
+      now: () => time,
+      sleep: async () => {},
+      log: () => {},
+      crashReports: {
+        ...noCrashReports,
+        groupingFailed: (postId) => reports.push(postId),
+        jobFailed: (_request, message) => reports.push(message),
+        bodyBlocked: (source) => reports.push(source),
+      },
+      arca: {
+        request: async () =>
+          new Response(
+            `<div class="list-table"><a class="vrow column" href="/b/bluearchive/1"><span class="title">같은 번역</span><time datetime="${post("arca", 1).publishedAt}"></time></a></div>`,
+          ),
+        fetchBody: async () => {
+          bodies++;
+          throw new SourceRequestError("HTTP 451", "http", 451);
+        },
+      },
+      request: async () => new Response("", { status: 500 }),
+    });
+    for (let run = 0; run < 2; run++) {
+      const job = await db.jobs.enqueue(
+        { type: "collect", board: "translation", source: "arca" },
+        time,
+      );
+      await runtime.runOne(new AbortController().signal);
+      assert.equal((await db.jobs.get(job.id))?.state, "completed");
+    }
+    assert.equal(bodies, 1);
+    assert.deepEqual(reports, []);
+  });
+});
+
 test("a blocked Arca body is requested once, does not fail the job and leaves DC bodies running", async () => {
   await database(async (client, db) => {
     let arcaBodies = 0;
