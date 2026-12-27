@@ -1,3 +1,4 @@
+import { isUnreadableArticle } from "../src/sources/failurePolicy.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -88,8 +89,8 @@ for (const source of ["arca", "dc"] as const) {
         const result = results[post.id];
         assert.ok(result, `${post.id}: 본문 조회 결과가 없습니다.`);
         if (result.kind === "failed") {
-          if (result.status === 404) {
-            t.diagnostic(`${post.id}: 삭제되거나 비공개인 글은 건너뜁니다.`);
+          if (isUnreadableArticle(result.status)) {
+            t.diagnostic(`${post.id}: 삭제되었거나 볼 수 없는 글은 건너뜁니다.`);
             continue;
           }
           assert.fail(

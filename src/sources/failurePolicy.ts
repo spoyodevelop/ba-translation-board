@@ -34,6 +34,12 @@ export function isBlockedResponse(detail: SourceRequestError): boolean {
   return detail.kind === "blocked" || detail.status === 403;
 }
 
+// 사이트가 이 글만 보여 줄 수 없다고 답한 것이다. 다시 요청해도 같고, 사이트가 막힌 것도 아니다.
+// 아카는 삭제된 글에 404를 낸다. 451은 올린 직후부터 나온 사례가 있고, 로그인 없이 볼 수 없는 성인 글로 추정한다.
+export function isUnreadableArticle(status: number | null | undefined): boolean {
+  return status === 404 || status === 451;
+}
+
 function isRetryable(detail: SourceRequestError): boolean {
   const isRetryableHttp =
     detail.kind === "http" &&
@@ -46,8 +52,7 @@ function errorPauseMs(
   policy: BodyRetryPolicy,
   attempt: number,
 ): number {
-  // A hidden or missing article is not evidence of rate limiting.
-  if (detail.status === 404) return 0;
+  if (isUnreadableArticle(detail.status)) return 0;
   // 막힌 사이트의 대기는 bodyGate가 맡는다. 여기서 쉬면 사이트가 함께 쓰는 대기 때문에 다른 사이트까지 늦어진다.
   if (detail.kind === "cooldown") return 0;
   let pauseMs = policy.retryPauseMs(attempt);

@@ -192,25 +192,27 @@ test("transport validates article identity and distinguishes block pages from mi
   );
 });
 
-test("404 skips caching and backoff while the next request batch continues", async () => {
-  const called: string[] = [];
-  const h = harness(async (post) => {
-    called.push(post.id);
-    if (post.sourceId === "1")
-      throw new SourceRequestError("HTTP 404", "http", 404);
-    return "https://x.com/artist/status/12345";
+for (const status of [404, 451]) {
+  test(`${status} skips caching and backoff while the next request batch continues`, async () => {
+    const called: string[] = [];
+    const h = harness(async (post) => {
+      called.push(post.id);
+      if (post.sourceId === "1")
+        throw new SourceRequestError(`HTTP ${status}`, "http", status);
+      return "https://x.com/artist/status/12345";
+    });
+    const results = await h.collector.lookup(
+      Array.from({ length: 6 }, (_, i) => post(i + 1)),
+    );
+    assert.equal(called.length, 6);
+    assert.equal(called.filter((id) => id === "dc-1").length, 1);
+    assert.deepEqual(results["dc-1"], {
+      kind: "failed",
+      error: `HTTP ${status}`,
+      status,
+    });
+    assert.equal(results["dc-6"].kind, "found");
+    assert.equal(h.stored.has("dc-1"), false);
+    assert.deepEqual(h.waits, Array(5).fill(1000));
   });
-  const results = await h.collector.lookup(
-    Array.from({ length: 6 }, (_, i) => post(i + 1)),
-  );
-  assert.equal(called.length, 6);
-  assert.equal(called.filter((id) => id === "dc-1").length, 1);
-  assert.deepEqual(results["dc-1"], {
-    kind: "failed",
-    error: "HTTP 404",
-    status: 404,
-  });
-  assert.equal(results["dc-6"].kind, "found");
-  assert.equal(h.stored.has("dc-1"), false);
-  assert.deepEqual(h.waits, Array(5).fill(1000));
-});
+}

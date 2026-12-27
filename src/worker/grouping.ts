@@ -1,4 +1,5 @@
 import { sourceCacheVersion } from "../sources/sourceCache.ts";
+import { isUnreadableArticle } from "../sources/failurePolicy.ts";
 import { JEV_MATCH_THRESHOLD } from "../grouping/evaluateWithJev.ts";
 import { titleSimilarity } from "../grouping/titleSimilarity.ts";
 import {
@@ -89,8 +90,8 @@ export function createNodeGrouper(deps: {
 
       async function decide() {
         if (targetSource.kind === "failed") {
-          if (targetSource.status === 404) {
-            stage = "deleted";
+          if (isUnreadableArticle(targetSource.status)) {
+            stage = "unreadable";
             return;
           }
           const message = `본문 조회 실패: ${target.id}: ${targetSource.error}`;
@@ -194,7 +195,7 @@ export function createNodeGrouper(deps: {
         ]);
         const image = await deps.images.lookup(target, targetSource, signal);
         deps.signal.throwIfAborted();
-        if (image.kind === "failed" && image.status !== 404)
+        if (image.kind === "failed" && !isUnreadableArticle(image.status))
           defer(
             imageCandidates,
             `이미지 조회 실패: ${target.id}: ${image.error}`,
@@ -233,7 +234,7 @@ export function createNodeGrouper(deps: {
             for (let index = 0; index < batch.length; index++) {
               const candidate = batch[index];
               const other = results[index];
-              if (other.kind === "failed" && other.status !== 404) {
+              if (other.kind === "failed" && !isUnreadableArticle(other.status)) {
                 defer(
                   [candidate],
                   `이미지 조회 실패: ${candidate.id}: ${other.error}`,

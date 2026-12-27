@@ -34,6 +34,8 @@ async function withPromoWorker(
     // 사이트에 알린 순간마다 DB에 있던 홍보의 이미지 상태다.
     refreshes: string[][];
     fail: { blob: boolean; remove: boolean; refresh: boolean; body: number | null; image: number | null };
+    // 본문을 볼 수 없는 디시 글 번호다.
+    unreadable: Set<number>;
     client: ReturnType<typeof openTursoDatabase>;
     db: ReturnType<typeof createWorkerRepositories>;
     collectAt(time: number): Promise<void>;
@@ -47,6 +49,7 @@ async function withPromoWorker(
   const events: WorkerEvent[] = [];
   const refreshes: string[][] = [];
   const fail = { blob: false, remove: false, refresh: false, body: null as number | null, image: null as number | null };
+  const unreadable = new Set<number>();
   let time = start;
   const kst = (at: number) =>
     new Date(at + 9 * hour).toISOString().slice(0, 19).replace("T", " ");
@@ -100,13 +103,15 @@ async function withPromoWorker(
             dc.map((p) => row(p.no, "홍보", p.title, p.author, p.at ?? start - hour)).join(""),
           );
         }
+        if (unreadable.has(Number(url.searchParams.get("no"))))
+          return new Response("", { status: 451 });
         if (fail.body) return new Response("", { status: fail.body });
         const post = dc.find((p) => String(p.no) === url.searchParams.get("no"));
         return new Response(`<div class="write_div">${post?.body ?? ""}</div>`);
       },
     });
     await run({
-      dc, blob, requests, events, refreshes, fail, client, db,
+      dc, blob, requests, events, refreshes, fail, unreadable, client, db,
       async collectAt(at) {
         time = at;
         await db.jobs.enqueue({ type: "collect", board: "creative", source: "dc" }, time);
@@ -226,6 +231,18 @@ test("없는 이미지는 세 번까지만 요청하고 본문 요청이 막히�
     await collectAt(start + 5 * hour);
     assert.equal(bodies(), before + 1);
     assert.equal((await db.promos.list()).length, 1);
+  });
+});
+
+test("451인 새 홍보가 있어도 그보다 오래된 홍보를 모은다", async () => {
+  await withPromoWorker(async ({ dc, unreadable, db, collectAt }) => {
+    dc.push(
+      { no: 55, author: "작가A", title: "예시 하나", at: start },
+      { no: 54, author: "작가B", title: "예시 둘", at: start - hour },
+    );
+    unreadable.add(55);
+    await collectAt(start);
+    assert.deepEqual((await db.promos.list()).map((promo) => promo.id), ["dc-54"]);
   });
 });
 

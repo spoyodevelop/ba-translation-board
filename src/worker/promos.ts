@@ -8,7 +8,11 @@ import { readPromoFacts } from "../promo/readPromo.ts";
 import { hasKnownAuthor } from "../promo/selectPromos.ts";
 import { createPromoThumbnail } from "../promo/thumbnail.ts";
 import { extractBodyImage } from "../sources/extractSources.ts";
-import { decideFailure, toSourceRequestError } from "../sources/failurePolicy.ts";
+import {
+  decideFailure,
+  isUnreadableArticle,
+  toSourceRequestError,
+} from "../sources/failurePolicy.ts";
 import { siteAdapters } from "../sources/siteAdapters.ts";
 import type { BoardJobContext } from "./boardPipelines.ts";
 import { deferBlockedRequests } from "./requestCooldown.ts";
@@ -100,9 +104,9 @@ function createRun(context: BoardJobContext, images: PromoImageStore, markChange
       signal.throwIfAborted();
       const { body } = siteAdapters[post.source];
       const detail = toSourceRequestError(error);
-      // 지워졌거나 형식이 다른 글 하나, 또는 막혀서 쉬는 사이트 하나 때문에 나머지를 멈추지 않는다.
+      // 볼 수 없거나 형식이 다른 글 하나, 또는 막혀서 쉬는 사이트 하나 때문에 나머지를 멈추지 않는다.
       const canContinue =
-        detail.status === 404 ||
+        isUnreadableArticle(detail.status) ||
         ["missing-body", "invalid-response", "cooldown"].includes(detail.kind);
       if (canContinue) throw detail;
       const { pauseMs } = decideFailure(detail, body, body.maxAttempts);

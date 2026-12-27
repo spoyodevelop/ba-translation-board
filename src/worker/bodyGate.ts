@@ -3,6 +3,7 @@ import { SourceRequestError } from "../sources/requestError.ts";
 import {
   blockedCooldownMs,
   isBlockedResponse,
+  isUnreadableArticle,
   toSourceRequestError,
 } from "../sources/failurePolicy.ts";
 
@@ -31,8 +32,7 @@ export function createBodyGate(deps: {
         return html;
       } catch (error) {
         const detail = toSourceRequestError(error);
-        // 404는 사이트가 직접 답한 것이라 막힌 상태가 아니다.
-        if (detail.status === 404) deps.onReached(source);
+        if (isUnreadableArticle(detail.status)) deps.onReached(source);
         if (!isBlockedResponse(detail)) throw error;
         closedUntil.set(source, deps.now() + blockedCooldownMs);
         deps.onBlocked(source, detail);
