@@ -163,6 +163,10 @@ function BoardView({
     () => mergePostGroups(board.snapshot.posts, board.snapshot.automaticEdges),
     [board.snapshot],
   );
+  // 목록은 화면을 보고 있을 때만 새로 받는다. 켜 둔 탭으로 오랜만에 돌아온 것도 이때 재방문으로 잡힌다.
+  useEffect(() => {
+    personal.visitBoard(tab.board);
+  }, [tab.board, board.snapshot]);
   function openPost(opened: OpenedPost) {
     trackOpenPost({ ...opened, board: tab.board });
     personal.markVisited(opened.post.id);
@@ -214,7 +218,9 @@ function BoardView({
         findPromo={findPromo}
         followedArtists={personal.followedArtists}
         visitedPostIds={personal.visits}
+        readUntil={personal.readPlaces[tab.board]?.readUntil ?? null}
         onOpenPost={openPost}
+        onReadDownFrom={(groupTime) => personal.openUntil(tab.board, groupTime)}
         onOpenPromoCard={(event) => trackOpenPromoCard({ ...event, board: tab.board })}
         onChangePage={(change) => trackPageChange({ ...change, board: tab.board })}
         onSearch={(search) => trackSearch({ ...search, board: tab.board })}

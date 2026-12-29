@@ -1,8 +1,11 @@
 import { addFavorite, removeFavorite } from "../promo/favoriteArtists.ts";
 import type { FavoriteArtist } from "../promo/favoriteArtists.ts";
+import { boardConfigs } from "../shared/boards.ts";
+import type { Board } from "../shared/boards.ts";
 
 export const personalKeys = {
   visits: "translation-board-visits",
+  readPlaces: "translation-board-read-places",
   followedArtists: "translation-board-followed-artists",
   favoritePromoArtists: "translation-board-favorite-promo-artists",
 };
@@ -11,6 +14,19 @@ export const personalKeys = {
 export type FollowedArtist = { key: string; name: string };
 // 작가 키 규칙(src/sources/originalArtists.ts의 artistIdentity)과 맞춘다.
 const artistKey = /^(x:[a-z0-9_]{1,15}|pixiv:[1-9]\d*)$/;
+// 탭마다 어디까지 봤는지다. readUntil은 지난 방문까지 연 글 중 가장 최신 글의 시각이고 이번 방문 동안 바뀌지 않는다.
+// openedUntil은 이번에 연 글까지 넣은 시각으로, 다시 방문하면 readUntil이 된다.
+export type ReadPlace = { readUntil: number | null; openedUntil: number | null; seenAt: number };
+export type ReadPlaces = Partial<Record<Board, ReadPlace>>;
+// 원문을 읽고 돌아오거나 새로고침한 것을 재방문으로 치면 보는 중에 선이 옮겨 간다. 이 시간 넘게 비워야 재방문이다.
+const revisitGapMs = 60 * 60_000;
+
+function isReadPlace(value: unknown): value is ReadPlace {
+  if (typeof value !== "object" || value === null) return false;
+  const { readUntil, openedUntil, seenAt } = value as Record<string, unknown>;
+  const isTime = (time: unknown) => time === null || Number.isFinite(time);
+  return isTime(readUntil) && isTime(openedUntil) && Number.isFinite(seenAt);
+}
 type BrowserStorage = Pick<Storage, "getItem" | "setItem">;
 // 홍보 작성자 키 규칙(src/promo/types.ts의 promoAuthorKey)과 맞춘다.
 const promoAuthor = /^(arca|dc) \S/;
@@ -29,6 +45,21 @@ export function createPersonalStateStore(storage: BrowserStorage) {
         (id): id is string => typeof id === "string" && postId.test(id),
       ),
     );
+  }
+  function readReadPlaces(): ReadPlaces {
+    const value: unknown = JSON.parse(storage.getItem(personalKeys.readPlaces) || "{}");
+    if (typeof value !== "object" || value === null)
+      throw new Error("읽은 위치 형식이 올바르지 않아요.");
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([board, place]) => Object.hasOwn(boardConfigs, board) && isReadPlace(place),
+      ),
+    );
+  }
+  function saveReadPlace(board: Board, place: ReadPlace): ReadPlaces {
+    const next = { ...readReadPlaces(), [board]: place };
+    storage.setItem(personalKeys.readPlaces, JSON.stringify(next));
+    return next;
   }
   function readFollowedArtists(): FollowedArtist[] {
     const value: unknown = JSON.parse(
@@ -70,6 +101,23 @@ export function createPersonalStateStore(storage: BrowserStorage) {
   }
   return {
     readVisits,
+    readReadPlaces,
+    // 목록을 볼 때마다 부른다. 오래 비웠다 왔으면 지난 방문에 연 데까지를 읽은 것으로 친다.
+    visitBoard(board: Board, now: number): ReadPlaces {
+      const place = readReadPlaces()[board] ?? { readUntil: null, openedUntil: null, seenAt: now };
+      const isRevisit = now - place.seenAt >= revisitGapMs;
+      const readUntil = isRevisit ? place.openedUntil : place.readUntil;
+      return saveReadPlace(board, { ...place, readUntil, seenAt: now });
+    },
+    // 아래쪽의 옛 글을 열었다고 이미 연 데보다 뒤로 물리지 않는다.
+    openUntil(board: Board, time: number, now: number): ReadPlaces {
+      const place = readReadPlaces()[board] ?? { readUntil: null, openedUntil: null, seenAt: now };
+      return saveReadPlace(board, {
+        ...place,
+        openedUntil: Math.max(place.openedUntil ?? time, time),
+        seenAt: now,
+      });
+    },
     readFollowedArtists,
     readFavoritePromoArtists,
     addFavoritePromoArtist(artist: FavoriteArtist): FavoriteArtist[] {

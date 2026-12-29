@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import type { Post } from "../../shared/post";
 import { promosShownOnce } from "../../promo/promoViews.ts";
 import type { Promo } from "../../promo/types.ts";
@@ -15,6 +15,7 @@ import type {
 } from "../analytics.ts";
 import { useArtistFilter } from "../hooks/useArtistFilter.ts";
 import { useBadgeFilter } from "../hooks/useBadgeFilter.ts";
+import { findReadMark, isUnread } from "../readMark.ts";
 import { isSameBadge } from "../badges.ts";
 import type { Badge, BadgeCatalog } from "../badges.ts";
 import { BadgeFilterBar } from "./BadgeFilterBar";
@@ -37,7 +38,10 @@ type Props = {
   findPromo: (posts: Post[]) => Promo | null;
   followedArtists: FollowedArtist[];
   visitedPostIds: Set<string>;
+  readUntil: number | null;
   onOpenPost: (opened: OpenedPost) => void;
+  // 전체 목록을 훑다가 이 시각의 글까지 온 것이다.
+  onReadDownFrom: (groupTime: number) => void;
   onOpenPromoCard: (event: Omit<OpenPromoCardEvent, "board">) => void;
   onChangePage: (change: PageChange) => void;
   onSearch: (search: Omit<SearchEvent, "board">) => void;
@@ -61,7 +65,9 @@ export function PostBoard({
   findPromo,
   followedArtists,
   visitedPostIds,
+  readUntil,
   onOpenPost,
+  onReadDownFrom,
   onOpenPromoCard,
   onChangePage,
   onSearch,
@@ -82,6 +88,9 @@ export function PostBoard({
   const [recommendationChoice, setRecommendationChoice] = useState("");
   const [minRecommendations, setMinRecommendations] = useState<number | null>(null);
   const [comicsOnly, setComicsOnly] = useState(false);
+  // '안 읽은 글만'을 켠 뒤에 연 글이다. 꺼져 있으면 null이다.
+  // 연 글을 바로 빼면 보던 줄이 밀리고, 페이지를 넘길 때 안 읽은 글을 건너뛴다.
+  const [openedWhileUnreadOnly, setOpenedWhileUnreadOnly] = useState<Set<string> | null>(null);
   // 만화를 고를 수 없는 board에서는 거르지 않는다.
   let comicFilter: ((title: string) => boolean) | null = null;
   if (comicsOnly) comicFilter = matchComicTitle;
@@ -93,12 +102,14 @@ export function PostBoard({
   let selectedArtistKey: string | null = null;
   if (artistFilter?.kind === "artist") selectedArtistKey = artistFilter.key;
   const { badge: selectedBadge, selectBadge: selectBadgeFilter } = useBadgeFilter(badgeCatalog);
-  const hasFilters =
+  // 고른 글만 추린 목록이다. '안 읽은 글만'은 훑던 목록에서 읽은 글만 뺀 것이라 여기에 넣지 않는다.
+  const picksPosts =
     query !== "" ||
     minRecommendations !== null ||
     artistFilter !== null ||
     selectedBadge !== null ||
     comicFilter !== null;
+  const hasFilters = picksPosts || openedWhileUnreadOnly !== null;
   const boardRef = useRef<HTMLElement>(null);
   const groups = useMemo(
     () => groupPosts(posts, artists, badgeCatalog),
@@ -113,6 +124,10 @@ export function PostBoard({
     if (!hasFilters) return groups;
     const needle = query.toLowerCase();
     return groups.filter((group) => {
+      if (openedWhileUnreadOnly) {
+        const openedHere = group.posts.some((post) => openedWhileUnreadOnly.has(post.id));
+        if (!openedHere && !isUnread(group, visitedPostIds, readUntil)) return false;
+      }
       if (!matchesArtistFilter(group, artistFilter, followedKeys)) return false;
       const hasSelectedBadge =
         selectedBadge === null ||
@@ -137,7 +152,14 @@ export function PostBoard({
     followedKeys,
     selectedBadge,
     comicFilter,
+    openedWhileUnreadOnly,
+    visitedPostIds,
+    readUntil,
   ]);
+  const readMark = useMemo(
+    () => findReadMark(filteredGroups, visitedPostIds, readUntil),
+    [filteredGroups, visitedPostIds, readUntil],
+  );
   // 지금 목록에 그 작가 글이 없으면 팔로우할 때 저장해 둔 이름을 쓴다.
   const selectedArtist = useMemo((): FollowedArtist | null => {
     if (selectedArtistKey === null) return null;
@@ -190,6 +212,20 @@ export function PostBoard({
     else selectBadge(badge);
   }
 
+  function openPost(post: Post, group: PostGroup, position: number) {
+    if (openedWhileUnreadOnly)
+      setOpenedWhileUnreadOnly(new Set([...openedWhileUnreadOnly, post.id]));
+    onOpenPost({
+      post,
+      groupSize: group.posts.length,
+      position,
+      page: currentPage,
+      filtered: hasFilters,
+    });
+    // 추린 목록에서는 그 아래의 다른 글을 보지 못했으므로 읽은 위치를 올리지 않는다.
+    if (!picksPosts) onReadDownFrom(group.publishedAt);
+  }
+
   function goToPage(nextPage: number, move: PageMove) {
     setPage(nextPage);
     boardRef.current?.scrollIntoView({ block: "start" });
@@ -216,6 +252,7 @@ export function PostBoard({
         <h2>{hasFilters ? "검색 결과" : "전체 글"}</h2>
         <span role="status">
           {!hasFilters && `${posts.length}개 · `}{filteredGroups.length}묶음
+          {readMark && <UnreadCount> · 안 읽은 글 {readMark.unreadAbove}묶음</UnreadCount>}
         </span>
       </BoardHeading>
       <SearchForm
@@ -291,21 +328,33 @@ export function PostBoard({
         )}
         <button type="submit">검색</button>
       </SearchForm>
-      {matchComicTitle && (
-        <ComicFilterBar>
-          <ComicToggle
-            type="button"
-            aria-pressed={comicsOnly}
-            onClick={() => {
-              setComicsOnly(!comicsOnly);
-              setPage(1);
-            }}
-          >
-            만화만 보기
-          </ComicToggle>
-          <ComicHint>제목 기준이라 빠지는 만화가 있을 수 있어요.</ComicHint>
-        </ComicFilterBar>
-      )}
+      <ToggleBar>
+        <FilterToggle
+          type="button"
+          aria-pressed={openedWhileUnreadOnly !== null}
+          onClick={() => {
+            setOpenedWhileUnreadOnly(openedWhileUnreadOnly === null ? new Set() : null);
+            setPage(1);
+          }}
+        >
+          안 읽은 글만
+        </FilterToggle>
+        {matchComicTitle && (
+          <>
+            <FilterToggle
+              type="button"
+              aria-pressed={comicsOnly}
+              onClick={() => {
+                setComicsOnly(!comicsOnly);
+                setPage(1);
+              }}
+            >
+              만화만 보기
+            </FilterToggle>
+            <ComicHint>제목 기준이라 빠지는 만화가 있을 수 있어요.</ComicHint>
+          </>
+        )}
+      </ToggleBar>
       {showsOriginalArtists && (
         <ArtistFilterBar
           filter={artistFilter}
@@ -337,39 +386,35 @@ export function PostBoard({
         </Empty>
       )}
       {!loading && !hasLoadError && posts.length > 0 && filteredGroups.length === 0 && (
-        <Empty><strong>검색 조건에 맞는 글이 없어요.</strong></Empty>
+        <Empty><strong>조건에 맞는 글이 없어요.</strong></Empty>
       )}
       {!loading &&
         !hasLoadError &&
         visibleGroups.map((group, index) => (
-          <PostGroupItem
-            key={group.key}
-            posts={group.posts}
-            artists={group.artists.map((artist) => ({
-              ...artist,
-              groupCount: artistGroupCounts.get(artist.key) ?? 1,
-              followed: followedKeys.has(artist.key),
-            }))}
-            selectedArtist={selectedArtistKey}
-            onSelectArtist={(key) => selectArtist({ kind: "artist", key })}
-            badges={group.badges}
-            selectedBadge={selectedBadge}
-            onSelectBadge={toggleBadge}
-            promo={visiblePromos[index]}
-            visitedPostIds={visitedPostIds}
-            onOpenPost={(post) =>
-              onOpenPost({
-                post,
-                groupSize: group.posts.length,
-                position: firstPosition + index,
-                page: currentPage,
-                filtered: hasFilters,
-              })
-            }
-            onOpenPromoCard={() =>
-              onOpenPromoCard({ position: firstPosition + index })
-            }
-          />
+          <Fragment key={group.key}>
+            {readMark && firstPosition + index === readMark.index + 1 && (
+              <ReadMarkLine>여기 위로 안 읽은 글 {readMark.unreadAbove}묶음</ReadMarkLine>
+            )}
+            <PostGroupItem
+              posts={group.posts}
+              artists={group.artists.map((artist) => ({
+                ...artist,
+                groupCount: artistGroupCounts.get(artist.key) ?? 1,
+                followed: followedKeys.has(artist.key),
+              }))}
+              selectedArtist={selectedArtistKey}
+              onSelectArtist={(key) => selectArtist({ kind: "artist", key })}
+              badges={group.badges}
+              selectedBadge={selectedBadge}
+              onSelectBadge={toggleBadge}
+              promo={visiblePromos[index]}
+              visitedPostIds={visitedPostIds}
+              onOpenPost={(post) => openPost(post, group, firstPosition + index)}
+              onOpenPromoCard={() =>
+                onOpenPromoCard({ position: firstPosition + index })
+              }
+            />
+          </Fragment>
         ))}
       {showPagination && (
         <Pagination
@@ -447,16 +492,16 @@ const BoardHeading = styled.div`
   }
 `;
 
-// 좁은 화면에서도 안내가 버튼 아래로 떨어지지 않고 버튼 옆에서 줄바꿈되게 한다.
-const ComicFilterBar = styled.div`
+const ToggleBar = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding: 10px 24px;
   border-bottom: 1px solid ${colors.border};
 `;
 
-const ComicToggle = styled.button`
+const FilterToggle = styled.button`
   flex: none;
   padding: 6px 13px;
   border: 1px solid ${colors.border};
@@ -484,13 +529,40 @@ const ComicToggle = styled.button`
   }
 `;
 
+// 좁은 화면에서 버튼 옆에 눌려 여러 줄이 되지 않도록, 자리가 모자라면 통째로 다음 줄로 내린다.
 const ComicHint = styled.span`
+  flex: 1 1 200px;
   min-width: 0;
   color: ${colors.textMuted};
   font-size: 12px;
   line-height: 1.5;
   word-break: keep-all;
   text-wrap: balance;
+`;
+
+const UnreadCount = styled.b`
+  color: ${colors.accent};
+  font-weight: 600;
+`;
+
+const ReadMarkLine = styled.p`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 24px;
+  border-bottom: 1px solid ${colors.borderSoft};
+  color: ${colors.accent};
+  font-size: 12px;
+
+  &::before,
+  &::after {
+    flex: 1;
+    height: 1px;
+    background: ${colors.accent};
+    content: "";
+    opacity: 0.5;
+  }
 `;
 
 const SearchForm = styled.form`
