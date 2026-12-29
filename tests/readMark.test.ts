@@ -52,6 +52,14 @@ test("보는 동안 글을 열어도 선은 그대로고, 한 시간 넘게 비�
   assert.equal(store.visitBoard("translation", 400 * minute).translation?.readUntil, 30);
 });
 
+test("돌아와서 목록이 갱신되기 전에 글부터 열어도 선은 지난 방문에 연 데까지만 올라간다", () => {
+  const { store } = personalStore();
+  store.openUntil("translation", 30, 0);
+  assert.equal(store.openUntil("translation", 40, 180 * minute).translation?.readUntil, 30);
+  assert.equal(store.visitBoard("translation", 181 * minute).translation?.readUntil, 30);
+  assert.equal(store.visitBoard("translation", 300 * minute).translation?.readUntil, 40);
+});
+
 test("읽은 위치는 탭마다 따로 두고 모양이 다른 값은 버린다", () => {
   const { store, values } = personalStore();
   store.openUntil("translation", 30, 0);

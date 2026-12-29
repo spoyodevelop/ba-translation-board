@@ -76,6 +76,9 @@ export function usePersonalState() {
       );
     }
   }
+  function readUntil(board: Board): number | null {
+    return readPlaces[board]?.readUntil ?? null;
+  }
   function visitBoard(board: Board) {
     changeReadPlaces((store) => store.visitBoard(board, Date.now()));
   }
@@ -116,7 +119,7 @@ export function usePersonalState() {
   }
   return {
     visits,
-    readPlaces,
+    readUntil,
     visitBoard,
     openUntil,
     followedArtists,

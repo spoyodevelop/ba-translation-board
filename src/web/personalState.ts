@@ -56,6 +56,14 @@ export function createPersonalStateStore(storage: BrowserStorage) {
       ),
     );
   }
+  // 오래 비웠다 왔으면 지난 방문에 연 데까지를 읽은 것으로 친다.
+  function readPlaceAt(board: Board, now: number): ReadPlace {
+    const place = readReadPlaces()[board];
+    if (!place) return { readUntil: null, openedUntil: null, seenAt: now };
+    const isRevisit = now - place.seenAt >= revisitGapMs;
+    const readUntil = isRevisit ? place.openedUntil : place.readUntil;
+    return { ...place, readUntil, seenAt: now };
+  }
   function saveReadPlace(board: Board, place: ReadPlace): ReadPlaces {
     const next = { ...readReadPlaces(), [board]: place };
     storage.setItem(personalKeys.readPlaces, JSON.stringify(next));
@@ -102,21 +110,16 @@ export function createPersonalStateStore(storage: BrowserStorage) {
   return {
     readVisits,
     readReadPlaces,
-    // 목록을 볼 때마다 부른다. 오래 비웠다 왔으면 지난 방문에 연 데까지를 읽은 것으로 친다.
+    // 목록을 볼 때마다 부른다.
     visitBoard(board: Board, now: number): ReadPlaces {
-      const place = readReadPlaces()[board] ?? { readUntil: null, openedUntil: null, seenAt: now };
-      const isRevisit = now - place.seenAt >= revisitGapMs;
-      const readUntil = isRevisit ? place.openedUntil : place.readUntil;
-      return saveReadPlace(board, { ...place, readUntil, seenAt: now });
+      return saveReadPlace(board, readPlaceAt(board, now));
     },
-    // 아래쪽의 옛 글을 열었다고 이미 연 데보다 뒤로 물리지 않는다.
+    // 켜 둔 탭으로 돌아와 목록이 갱신되기 전에 글부터 열 수 있어, 여기서도 재방문인지 먼저 본다.
     openUntil(board: Board, time: number, now: number): ReadPlaces {
-      const place = readReadPlaces()[board] ?? { readUntil: null, openedUntil: null, seenAt: now };
-      return saveReadPlace(board, {
-        ...place,
-        openedUntil: Math.max(place.openedUntil ?? time, time),
-        seenAt: now,
-      });
+      const place = readPlaceAt(board, now);
+      // 아래쪽의 옛 글을 열었다고 이미 연 데보다 뒤로 물리지 않는다.
+      const openedUntil = Math.max(place.openedUntil ?? time, time);
+      return saveReadPlace(board, { ...place, openedUntil });
     },
     readFollowedArtists,
     readFavoritePromoArtists,

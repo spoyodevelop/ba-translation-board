@@ -218,7 +218,7 @@ function BoardView({
         findPromo={findPromo}
         followedArtists={personal.followedArtists}
         visitedPostIds={personal.visits}
-        readUntil={personal.readPlaces[tab.board]?.readUntil ?? null}
+        readUntil={personal.readUntil(tab.board)}
         onOpenPost={openPost}
         onReadDownFrom={(groupTime) => personal.openUntil(tab.board, groupTime)}
         onOpenPromoCard={(event) => trackOpenPromoCard({ ...event, board: tab.board })}
