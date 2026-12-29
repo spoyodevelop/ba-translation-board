@@ -252,7 +252,7 @@ export function PostBoard({
         <h2>{hasFilters ? "검색 결과" : "전체 글"}</h2>
         <span role="status">
           {!hasFilters && `${posts.length}개 · `}{filteredGroups.length}묶음
-          {readMark && <UnreadCount> · 안 읽은 글 {readMark.unreadAbove}묶음</UnreadCount>}
+          {readMark && <UnreadCount> · 새 글 {readMark.unreadAbove}묶음</UnreadCount>}
         </span>
       </BoardHeading>
       <SearchForm
@@ -393,7 +393,7 @@ export function PostBoard({
         visibleGroups.map((group, index) => (
           <Fragment key={group.key}>
             {readMark && firstPosition + index === readMark.index + 1 && (
-              <ReadMarkLine>여기 위로 안 읽은 글 {readMark.unreadAbove}묶음</ReadMarkLine>
+              <ReadMarkLine>↑ 새 글 {readMark.unreadAbove}묶음</ReadMarkLine>
             )}
             <PostGroupItem
               posts={group.posts}
