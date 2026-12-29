@@ -3,7 +3,6 @@ import type { MouseEvent } from "react";
 import { boardConfigs } from "../../shared/boards.ts";
 import { searchForTab } from "../boardAddress.ts";
 import type { TabId } from "../boardAddress.ts";
-import { QuizStand } from "../students/QuizStand";
 import { colors } from "../theme";
 
 const tabs: { id: TabId; label: string }[] = [
@@ -22,53 +21,45 @@ export function BoardTabs({
   onSelect: (tab: TabId) => void;
 }) {
   return (
-    <Row aria-label="게시판 탭">
-      <Tabs>
-        {tabs.map((tab) => {
-          const isSelected = tab.id === selected;
-          const href = `/${searchForTab("", tab.id)}`;
-          const select = (event: MouseEvent<HTMLAnchorElement>) => {
-            const opensElsewhere =
-              event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0;
-            if (opensElsewhere) return;
-            event.preventDefault();
-            onSelect(tab.id);
-          };
-          return (
-            <Tab
-              key={tab.id}
-              href={href}
-              onClick={select}
-              aria-current={isSelected ? "page" : undefined}
-              $selected={isSelected}
-            >
-              {tab.label}
-            </Tab>
-          );
-        })}
-      </Tabs>
-      <QuizStand isOpen={selected === null} />
-    </Row>
+    <Tabs aria-label="게시판 탭">
+      {tabs.map((tab) => {
+        const isSelected = tab.id === selected;
+        const href = `/${searchForTab("", tab.id)}`;
+        const select = (event: MouseEvent<HTMLAnchorElement>) => {
+          const opensElsewhere =
+            event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0;
+          if (opensElsewhere) return;
+          event.preventDefault();
+          onSelect(tab.id);
+        };
+        return (
+          <Tab
+            key={tab.id}
+            href={href}
+            onClick={select}
+            aria-current={isSelected ? "page" : undefined}
+            $selected={isSelected}
+          >
+            {tab.label}
+          </Tab>
+        );
+      })}
+    </Tabs>
   );
 }
 
-const Row = styled.nav`
+const Tabs = styled.nav`
   display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 20px;
-`;
-
-const Tabs = styled.div`
-  display: inline-flex;
   gap: 4px;
+  width: fit-content;
+  margin-top: 20px;
   padding: 4px;
   border: 1px solid ${colors.border};
   border-radius: 12px;
   background: ${colors.surface};
 
   @media (max-width: 480px) {
-    flex: 1;
+    width: auto;
   }
 `;
 
@@ -83,7 +74,7 @@ const Tab = styled.a<{ $selected: boolean }>`
   text-align: center;
   text-decoration: none;
 
-  /* 휴대폰에서는 탭 네 개와 퀴즈가 한 줄에 들어가도록 폭을 똑같이 나눈다. */
+  /* 휴대폰에서는 탭 네 개가 한 줄에 들어가도록 폭을 똑같이 나눈다. */
   @media (max-width: 480px) {
     flex: 1;
     min-width: 0;
